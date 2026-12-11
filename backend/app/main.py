@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import register_exception_handlers
+from app.modules.households.router import router as households_router
 
 app = FastAPI(
     title="Markart API",
@@ -46,4 +47,5 @@ async def healthcheck(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     }
 
 
+api_router.include_router(households_router)
 app.include_router(api_router)
