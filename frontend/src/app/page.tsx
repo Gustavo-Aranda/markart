@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { HouseholdManagerDialog } from "@/components/household-manager-dialog";
 import { HouseholdOnboarding } from "@/components/household-onboarding";
+import { ListsDashboard } from "@/components/lists-dashboard";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -187,38 +188,7 @@ export default function HomePage() {
           />
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xl font-semibold tracking-tight">
-                  Carrinhos de {activeHousehold.nome}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Espaço compartilhado da sua família.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 gap-2"
-                onClick={() => setManagerOpen(true)}
-              >
-                <Users className="h-4 w-4" />
-                Família e Convites
-              </Button>
-            </div>
-
-            <Card className="border-dashed">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Etapa 2 concluída — Base familiar pronta!
-                </CardTitle>
-                <CardDescription>
-                  Na próxima etapa (Etapa 3) vamos implementar aqui a criação,
-                  listagem, edição, exclusão e duplicação dos carrinhos de
-                  compras.
-                </CardDescription>
-              </CardHeader>
-            </Card>
+            <ListsDashboard token={accessToken!} familia={activeHousehold} />
           </div>
         )}
       </main>
