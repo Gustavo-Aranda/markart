@@ -1,8 +1,8 @@
-﻿# Markart
+# Markart
 
 Aplicação web (Mobile-First e Desktop) para gerenciar **listas de compras compartilhadas da família**.
 
-Qualquer membro da família pode criar "carrinhos" (com ou sem data prevista), adicionar produtos rapidamente com autocompletar inteligente, agrupar itens por corredor do mercado e, futuramente, usar uma visualização focada durante a ida ao mercado.
+Qualquer membro da família pode criar "carrinhos" (com ou sem data prevista), adicionar produtos rapidamente com autocompletar inteligente, agrupar itens por corredor do mercado e usar o modo focado **"Ida ao Mercado"** para marcar compras e transferir ou reaproveitar itens faltantes.
 
 > **Status:** MVP (V1) em desenvolvimento. Offline completo, sincronização em tempo real, PWA e registro de preços ficam para a V2.
 
@@ -15,6 +15,8 @@ Qualquer membro da família pode criar "carrinhos" (com ou sem data prevista), a
 - Soma automática de itens duplicados, com opção de desfazer ou manter separado
 - Detalhamento de itens (quantidade, unidade, categoria, observação)
 - Agrupamento por corredor ou ordem de inserção
+- Modo **"Ida ao Mercado"** com tela sempre ativa (Screen Wake Lock API), check otimista e seção recolhível **"No Carrinho"**
+- Finalização de compra com transferência de itens faltantes (para lista aberta ou nova lista) ou reaproveitamento ao criar o próximo carrinho
 
 ## Stack
 
@@ -142,5 +144,5 @@ O projeto é publicado na Vercel como monorepo (ver `vercel.json`): o frontend N
 - [x] Etapa 2: Autenticação e famílias
 - [x] Etapa 3: Carrinhos / listas de compras
 - [x] Etapa 4: Itens, autocompletar e corredores
-- [ ] Etapa 5: Modo "Ida ao Mercado", check de itens e conclusão com transferência
+- [x] Etapa 5: Modo "Ida ao Mercado", check de itens e conclusão com transferência
 - [ ] Etapa 6: Testes, polimento mobile e liberação do MVP
