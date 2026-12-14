@@ -1,8 +1,8 @@
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.items.models import (
@@ -12,25 +12,53 @@ from app.modules.items.models import (
     UnidadeMedida,
 )
 
+# Cache em memória para tabelas de domínio estáticas do MVP (evita RTTs repetidos)
+_categorias_cache: dict[int, Categoria] | None = None
+_default_category_id_cache: int | None = None
+_unidades_cache: set[str] | None = None
+
+
+async def _ensure_categorias_cache(db: AsyncSession) -> dict[int, Categoria]:
+    global _categorias_cache, _default_category_id_cache
+    if _categorias_cache is not None:
+        return _categorias_cache
+
+    result = await db.execute(select(Categoria).order_by(Categoria.ordem_corredor.asc()))
+    categorias = list(result.scalars().all())
+    _categorias_cache = {int(c.id): c for c in categorias}
+    default_cat = next((c for c in categorias if c.slug == "outros"), None)
+    if default_cat is not None:
+        _default_category_id_cache = int(default_cat.id)
+    elif categorias:
+        _default_category_id_cache = int(categorias[0].id)
+    else:
+        _default_category_id_cache = 7
+    return _categorias_cache
+
 
 async def get_default_category_id(db: AsyncSession) -> int:
-    stmt = select(Categoria.id).where(Categoria.slug == "outros").limit(1)
-    cat_id = (await db.execute(stmt)).scalar_one_or_none()
-    if cat_id is not None:
-        return int(cat_id)
+    await _ensure_categorias_cache(db)
+    return _default_category_id_cache if _default_category_id_cache is not None else 7
 
-    fallback = (
-        await db.execute(select(Categoria.id).order_by(Categoria.id.asc()).limit(1))
-    ).scalar_one_or_none()
-    return int(fallback) if fallback is not None else 7
+
+async def get_categoria_by_id(
+    db: AsyncSession, categoria_id: int
+) -> Categoria | None:
+    cache = await _ensure_categorias_cache(db)
+    return cache.get(categoria_id)
 
 
 async def categoria_exists(db: AsyncSession, categoria_id: int) -> bool:
-    return (await db.get(Categoria, categoria_id)) is not None
+    cache = await _ensure_categorias_cache(db)
+    return categoria_id in cache
 
 
 async def unidade_exists(db: AsyncSession, codigo: str) -> bool:
-    return (await db.get(UnidadeMedida, codigo)) is not None
+    global _unidades_cache
+    if _unidades_cache is None:
+        result = await db.execute(select(UnidadeMedida.codigo))
+        _unidades_cache = set(result.scalars().all())
+    return codigo in _unidades_cache
 
 
 async def autocomplete_produtos(
@@ -63,19 +91,6 @@ async def autocomplete_produtos(
     return list(result.tuples().all())
 
 
-async def get_produto_by_normalized_name(
-    db: AsyncSession, familia_id: UUID, normalized_name: str
-) -> ProdutoFamilia | None:
-    stmt = select(ProdutoFamilia).where(
-        and_(
-            ProdutoFamilia.familia_id == familia_id,
-            func.lower(func.btrim(ProdutoFamilia.nome)) == normalized_name,
-        )
-    )
-    result = await db.execute(stmt)
-    return result.scalar_one_or_none()
-
-
 async def get_or_create_produto(
     db: AsyncSession,
     *,
@@ -85,30 +100,28 @@ async def get_or_create_produto(
     default_unit_code: str,
     criado_por: UUID,
 ) -> ProdutoFamilia:
-    normalized = " ".join(nome.split()).lower()
-    existing = await get_produto_by_normalized_name(db, familia_id, normalized)
-    if existing is not None:
-        return existing
-
-    produto = ProdutoFamilia(
-        familia_id=familia_id,
-        nome=nome,
-        categoria_padrao_id=default_category_id,
-        unidade_padrao_codigo=default_unit_code,
-        criado_por=criado_por,
-    )
-    db.add(produto)
-    try:
-        await db.flush()
-        return produto
-    except IntegrityError:
-        await db.rollback()
-        existing_after_race = await get_produto_by_normalized_name(
-            db, familia_id, normalized
+    """Resolve ou cria produto em 1 único round-trip atômico no PostgreSQL."""
+    stmt = (
+        pg_insert(ProdutoFamilia)
+        .values(
+            id=uuid4(),
+            familia_id=familia_id,
+            nome=nome,
+            categoria_padrao_id=default_category_id,
+            unidade_padrao_codigo=default_unit_code,
+            criado_por=criado_por,
         )
-        if existing_after_race is None:
-            raise
-        return existing_after_race
+        .on_conflict_do_update(
+            index_elements=[
+                ProdutoFamilia.familia_id,
+                text("lower(btrim(nome))"),
+            ],
+            set_={"atualizado_em": ProdutoFamilia.atualizado_em},
+        )
+        .returning(ProdutoFamilia)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
 
 
 async def get_produto_by_id(
@@ -150,8 +163,7 @@ async def get_item_with_details(
         .where(ItemLista.id == item_id)
     )
     result = await db.execute(stmt)
-    row = result.tuples().first()
-    return row
+    return result.tuples().first()
 
 
 async def find_unpurchased_item(
@@ -173,14 +185,6 @@ async def find_unpurchased_item(
     return result.scalar_one_or_none()
 
 
-async def get_next_ordem_insercao(db: AsyncSession, lista_id: UUID) -> int:
-    stmt = select(func.coalesce(func.max(ItemLista.ordem_insercao), -1) + 1).where(
-        ItemLista.lista_id == lista_id
-    )
-    result = await db.execute(stmt)
-    return int(result.scalar_one())
-
-
 async def create_item(
     db: AsyncSession,
     *,
@@ -190,23 +194,34 @@ async def create_item(
     unidade_codigo: str,
     quantidade: Decimal,
     observacao: str | None,
-    ordem_insercao: int,
     adicionado_por: UUID,
 ) -> ItemLista:
-    item = ItemLista(
-        lista_id=lista_id,
-        produto_id=produto_id,
-        categoria_id=categoria_id,
-        unidade_codigo=unidade_codigo,
-        quantidade=quantidade,
-        observacao=observacao,
-        comprado=False,
-        ordem_insercao=ordem_insercao,
-        adicionado_por=adicionado_por,
+    """Insere item calculando ordem_insercao inline em 1 round-trip + commit."""
+    next_ordem_subquery = (
+        select(func.coalesce(func.max(ItemLista.ordem_insercao), -1) + 1)
+        .where(ItemLista.lista_id == lista_id)
+        .scalar_subquery()
     )
-    db.add(item)
+
+    stmt = (
+        pg_insert(ItemLista)
+        .values(
+            id=uuid4(),
+            lista_id=lista_id,
+            produto_id=produto_id,
+            categoria_id=categoria_id,
+            unidade_codigo=unidade_codigo,
+            quantidade=quantidade,
+            observacao=observacao,
+            comprado=False,
+            ordem_insercao=next_ordem_subquery,
+            adicionado_por=adicionado_por,
+        )
+        .returning(ItemLista)
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one()
     await db.commit()
-    await db.refresh(item)
     return item
 
 

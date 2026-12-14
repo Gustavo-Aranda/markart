@@ -42,11 +42,17 @@ class InMemoryItemsStore:
         async def is_member(_db, familia_id, usuario_id):
             return (familia_id, usuario_id) in self.membros
 
-        async def get_lista_by_id(_db, lista_id):
-            return self.listas.get(lista_id)
+        async def get_lista_with_membership(_db, lista_id, usuario_id):
+            lista = self.listas.get(lista_id)
+            if not lista:
+                return None
+            return (lista, (lista.familia_id, usuario_id) in self.membros)
 
         async def get_default_category_id(_db):
             return 7
+
+        async def get_categoria_by_id(_db, categoria_id):
+            return self.categorias.get(categoria_id)
 
         async def categoria_exists(_db, categoria_id):
             return categoria_id in self.categorias
@@ -134,10 +140,6 @@ class InMemoryItemsStore:
             matches.sort(key=lambda i: i.ordem_insercao)
             return matches[0] if matches else None
 
-        async def get_next_ordem_insercao(_db, lista_id):
-            ords = [i.ordem_insercao for i in self.itens.values() if i.lista_id == lista_id]
-            return (max(ords) + 1) if ords else 0
-
         async def create_item(
             _db,
             *,
@@ -147,10 +149,11 @@ class InMemoryItemsStore:
             unidade_codigo,
             quantidade,
             observacao,
-            ordem_insercao,
             adicionado_por,
         ):
             now = datetime.now(UTC)
+            ords = [i.ordem_insercao for i in self.itens.values() if i.lista_id == lista_id]
+            next_ordem = (max(ords) + 1) if ords else 0
             item = ItemLista(
                 id=uuid4(),
                 lista_id=lista_id,
@@ -160,7 +163,7 @@ class InMemoryItemsStore:
                 quantidade=quantidade,
                 observacao=observacao,
                 comprado=False,
-                ordem_insercao=ordem_insercao,
+                ordem_insercao=next_ordem,
                 adicionado_por=adicionado_por,
                 criado_em=now,
                 atualizado_em=now,
@@ -176,21 +179,20 @@ class InMemoryItemsStore:
 
         monkeypatch.setattr(households_repo, "get_familia_by_id", get_familia_by_id)
         monkeypatch.setattr(households_repo, "is_member", is_member)
-        monkeypatch.setattr(lists_repo, "get_lista_by_id", get_lista_by_id)
+        monkeypatch.setattr(
+            lists_repo, "get_lista_with_membership", get_lista_with_membership
+        )
         monkeypatch.setattr(items_repo, "get_default_category_id", get_default_category_id)
+        monkeypatch.setattr(items_repo, "get_categoria_by_id", get_categoria_by_id)
         monkeypatch.setattr(items_repo, "categoria_exists", categoria_exists)
         monkeypatch.setattr(items_repo, "unidade_exists", unidade_exists)
         monkeypatch.setattr(items_repo, "autocomplete_produtos", autocomplete_produtos)
-        monkeypatch.setattr(
-            items_repo, "get_produto_by_normalized_name", get_produto_by_normalized_name
-        )
         monkeypatch.setattr(items_repo, "get_or_create_produto", get_or_create_produto)
         monkeypatch.setattr(items_repo, "get_produto_by_id", get_produto_by_id)
         monkeypatch.setattr(items_repo, "list_items_by_lista", list_items_by_lista)
         monkeypatch.setattr(items_repo, "get_item_by_id", get_item_by_id)
         monkeypatch.setattr(items_repo, "get_item_with_details", get_item_with_details)
         monkeypatch.setattr(items_repo, "find_unpurchased_item", find_unpurchased_item)
-        monkeypatch.setattr(items_repo, "get_next_ordem_insercao", get_next_ordem_insercao)
         monkeypatch.setattr(items_repo, "create_item", create_item)
         monkeypatch.setattr(items_repo, "save_changes", save_changes)
         monkeypatch.setattr(items_repo, "delete_item", delete_item)

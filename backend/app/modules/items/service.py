@@ -134,38 +134,37 @@ async def add_item(
             if payload.observacao and not existing.observacao:
                 existing.observacao = payload.observacao
             await repository.save_changes(db)
-            details = await repository.get_item_with_details(db, existing.id)
-            if details is None:
-                raise NotFoundError("Item não encontrado após atualização.")
-            item_obj, prod_obj, cat_obj = details
+            cat_obj = await repository.get_categoria_by_id(db, existing.categoria_id)
+            if cat_obj is None:
+                raise NotFoundError("Categoria não encontrada.")
             return AddItemResultResponse(
                 acao_aplicada="somado",
                 quantidade_anterior=qtd_anterior,
                 quantidade_adicionada=float(payload.quantidade),
-                item=_to_item_response(item_obj, prod_obj, cat_obj),
+                item=_to_item_response(existing, produto, cat_obj),
             )
 
-    next_ordem = await repository.get_next_ordem_insercao(db, lista_id)
+    target_category_id = payload.categoria_id or produto.categoria_padrao_id
+    target_unit_code = payload.unidade_codigo or produto.unidade_padrao_codigo
+
     new_item = await repository.create_item(
         db,
         lista_id=lista_id,
         produto_id=produto.id,
-        categoria_id=payload.categoria_id or produto.categoria_padrao_id,
-        unidade_codigo=payload.unidade_codigo or produto.unidade_padrao_codigo,
+        categoria_id=target_category_id,
+        unidade_codigo=target_unit_code,
         quantidade=payload.quantidade,
         observacao=payload.observacao,
-        ordem_insercao=next_ordem,
         adicionado_por=usuario_id,
     )
-    details = await repository.get_item_with_details(db, new_item.id)
-    if details is None:
-        raise NotFoundError("Item não encontrado após criação.")
-    item_obj, prod_obj, cat_obj = details
+    cat_obj = await repository.get_categoria_by_id(db, new_item.categoria_id)
+    if cat_obj is None:
+        raise NotFoundError("Categoria não encontrada.")
     return AddItemResultResponse(
         acao_aplicada="criado",
         quantidade_anterior=None,
         quantidade_adicionada=float(payload.quantidade),
-        item=_to_item_response(item_obj, prod_obj, cat_obj),
+        item=_to_item_response(new_item, produto, cat_obj),
     )
 
 

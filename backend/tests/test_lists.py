@@ -63,6 +63,12 @@ class InMemoryListsStore:
         async def get_lista_by_id(_db, lista_id):
             return self.listas.get(lista_id)
 
+        async def get_lista_with_membership(_db, lista_id, usuario_id):
+            lista = self.listas.get(lista_id)
+            if not lista:
+                return None
+            return (lista, (lista.familia_id, usuario_id) in self.membros)
+
         async def get_lista_with_stats(_db, lista_id):
             lista = self.listas.get(lista_id)
             if not lista:
@@ -144,6 +150,9 @@ class InMemoryListsStore:
         monkeypatch.setattr(lists_repo, "list_unidades", list_unidades)
         monkeypatch.setattr(lists_repo, "list_listas_by_familia", list_listas_by_familia)
         monkeypatch.setattr(lists_repo, "get_lista_by_id", get_lista_by_id)
+        monkeypatch.setattr(
+            lists_repo, "get_lista_with_membership", get_lista_with_membership
+        )
         monkeypatch.setattr(lists_repo, "get_lista_with_stats", get_lista_with_stats)
         monkeypatch.setattr(lists_repo, "create_lista", create_lista)
         monkeypatch.setattr(lists_repo, "save_lista", save_lista)

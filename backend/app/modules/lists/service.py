@@ -52,12 +52,15 @@ def _to_lista_response(
 async def require_list_access(
     db: AsyncSession, lista_id: UUID, usuario_id: UUID
 ) -> ListaCompras:
-    """Guard reutilizável: valida existência da lista e pertencimento à família."""
-    lista = await repository.get_lista_by_id(db, lista_id)
-    if lista is None:
+    """Guard reutilizável: valida existência da lista e pertencimento à família em 1 query."""
+    row = await repository.get_lista_with_membership(db, lista_id, usuario_id)
+    if row is None:
         raise NotFoundError("Lista de compras não encontrada.")
 
-    await require_membership(db, lista.familia_id, usuario_id)
+    lista, is_member = row
+    if not is_member:
+        raise ForbiddenError("Você não pertence a esta família.")
+
     return lista
 
 

@@ -109,12 +109,78 @@ export function ListItemsWorkspace({
       unidade_codigo?: string;
       forcar_novo?: boolean;
     }) => addItemToList(token, lista.id, payload),
-    onSuccess: async (result: AddItemResult) => {
+    onMutate: async (payload) => {
       setItemName("");
       setDebouncedQuery("");
       setDropdownOpen(false);
       setActionError(null);
+      inputRef.current?.focus();
 
+      await queryClient.cancelQueries({ queryKey: ["items", lista.id] });
+      const previousItems = queryClient.getQueryData<ItemLista[]>([
+        "items",
+        lista.id,
+      ]);
+
+      const normalizedName = payload.nome.trim().replace(/\s+/g, " ").toLowerCase();
+      const existingUnpurchased = !payload.forcar_novo
+        ? previousItems?.find(
+            (i) =>
+              !i.comprado &&
+              i.produto_nome.trim().replace(/\s+/g, " ").toLowerCase() ===
+                normalizedName,
+          )
+        : undefined;
+
+      if (previousItems) {
+        if (existingUnpurchased) {
+          queryClient.setQueryData<ItemLista[]>(
+            ["items", lista.id],
+            previousItems.map((i) =>
+              i.id === existingUnpurchased.id
+                ? { ...i, quantidade: i.quantidade + 1 }
+                : i,
+            ),
+          );
+        } else {
+          const defaultCat =
+            categories.find((c) => c.id === payload.categoria_id) ??
+            categories.find((c) => c.slug === "outros") ??
+            categories[0];
+          const maxOrder = previousItems.reduce(
+            (acc, i) => Math.max(acc, i.ordem_insercao),
+            -1,
+          );
+          const nowIso = new Date().toISOString();
+          const optimisticItem: ItemLista = {
+            id: `temp-${Date.now()}`,
+            lista_id: lista.id,
+            produto_id: `temp-prod-${Date.now()}`,
+            produto_nome: payload.nome.trim().replace(/\s+/g, " "),
+            categoria_id: defaultCat?.id ?? 7,
+            categoria_nome: defaultCat?.nome ?? "Outros",
+            categoria_ordem: defaultCat?.ordem_corredor ?? 7,
+            unidade_codigo: payload.unidade_codigo ?? "un",
+            quantidade: 1,
+            observacao: null,
+            comprado: false,
+            ordem_insercao: maxOrder + 1,
+            adicionado_por: null,
+            comprado_por: null,
+            comprado_em: null,
+            criado_em: nowIso,
+            atualizado_em: nowIso,
+          };
+          queryClient.setQueryData<ItemLista[]>(
+            ["items", lista.id],
+            [...previousItems, optimisticItem],
+          );
+        }
+      }
+
+      return { previousItems };
+    },
+    onSuccess: async (result: AddItemResult) => {
       if (
         result.acao_aplicada === "somado" &&
         result.quantidade_anterior !== null
@@ -129,7 +195,10 @@ export function ListItemsWorkspace({
       await invalidateAll();
       inputRef.current?.focus();
     },
-    onError: (err) => {
+    onError: (err, _payload, context) => {
+      if (context?.previousItems) {
+        queryClient.setQueryData(["items", lista.id], context.previousItems);
+      }
       setActionError(
         err instanceof ApiError
           ? err.message

@@ -1,10 +1,10 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Integer, case, func, select
+from sqlalchemy import Integer, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.households.models import Perfil
+from app.modules.households.models import MembroFamilia, Perfil
 from app.modules.items.models import Categoria, ItemLista, UnidadeMedida
 from app.modules.lists.models import ListaCompras, StatusLista
 
@@ -69,6 +69,27 @@ async def list_listas_by_familia(
 
 async def get_lista_by_id(db: AsyncSession, lista_id: UUID) -> ListaCompras | None:
     return await db.get(ListaCompras, lista_id)
+
+
+async def get_lista_with_membership(
+    db: AsyncSession, lista_id: UUID, usuario_id: UUID
+) -> tuple[ListaCompras, bool] | None:
+    stmt = (
+        select(ListaCompras, MembroFamilia.usuario_id.is_not(None))
+        .outerjoin(
+            MembroFamilia,
+            and_(
+                MembroFamilia.familia_id == ListaCompras.familia_id,
+                MembroFamilia.usuario_id == usuario_id,
+            ),
+        )
+        .where(ListaCompras.id == lista_id)
+    )
+    result = await db.execute(stmt)
+    row = result.first()
+    if row is None:
+        return None
+    return (row[0], bool(row[1]))
 
 
 async def get_lista_with_stats(
