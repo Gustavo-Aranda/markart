@@ -1,0 +1,258 @@
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import (
+    AppError,
+    NotFoundError,
+    ValidationDomainError,
+)
+from app.modules.households.service import require_membership
+from app.modules.items import repository
+from app.modules.items.models import Categoria, ItemLista, ProdutoFamilia
+from app.modules.items.schemas import (
+    AddItemResultResponse,
+    ItemCreate,
+    ItemResponse,
+    ItemUpdate,
+    ProdutoSugestaoResponse,
+)
+from app.modules.lists.models import StatusLista
+from app.modules.lists.service import require_list_access
+
+
+def _to_item_response(
+    item: ItemLista, produto: ProdutoFamilia, categoria: Categoria
+) -> ItemResponse:
+    return ItemResponse(
+        id=item.id,
+        lista_id=item.lista_id,
+        produto_id=item.produto_id,
+        produto_nome=produto.nome,
+        categoria_id=categoria.id,
+        categoria_nome=categoria.nome,
+        categoria_ordem=categoria.ordem_corredor,
+        unidade_codigo=item.unidade_codigo,
+        quantidade=float(item.quantidade),
+        observacao=item.observacao,
+        comprado=item.comprado,
+        ordem_insercao=item.ordem_insercao,
+        adicionado_por=item.adicionado_por,
+        comprado_por=item.comprado_por,
+        comprado_em=item.comprado_em,
+        criado_em=item.criado_em,
+        atualizado_em=item.atualizado_em,
+    )
+
+
+async def _validate_category_and_unit(
+    db: AsyncSession,
+    *,
+    categoria_id: int | None = None,
+    unidade_codigo: str | None = None,
+) -> None:
+    if categoria_id is not None and not await repository.categoria_exists(
+        db, categoria_id
+    ):
+        raise ValidationDomainError("Categoria inválida.")
+
+    if unidade_codigo is not None and not await repository.unidade_exists(
+        db, unidade_codigo
+    ):
+        raise ValidationDomainError("Unidade de medida inválida.")
+
+
+async def list_items(
+    db: AsyncSession, lista_id: UUID, usuario_id: UUID
+) -> list[ItemResponse]:
+    await require_list_access(db, lista_id, usuario_id)
+    rows = await repository.list_items_by_lista(db, lista_id)
+    return [
+        _to_item_response(item, produto, categoria)
+        for item, produto, categoria in rows
+    ]
+
+
+async def autocomplete_products(
+    db: AsyncSession, familia_id: UUID, usuario_id: UUID, query: str
+) -> list[ProdutoSugestaoResponse]:
+    await require_membership(db, familia_id, usuario_id)
+    rows = await repository.autocomplete_produtos(db, familia_id, query)
+    return [
+        ProdutoSugestaoResponse(
+            id=produto.id,
+            nome=produto.nome,
+            categoria_padrao_id=produto.categoria_padrao_id,
+            categoria_padrao_nome=categoria.nome,
+            unidade_padrao_codigo=produto.unidade_padrao_codigo,
+        )
+        for produto, categoria in rows
+    ]
+
+
+async def add_item(
+    db: AsyncSession,
+    lista_id: UUID,
+    usuario_id: UUID,
+    payload: ItemCreate,
+) -> AddItemResultResponse:
+    lista = await require_list_access(db, lista_id, usuario_id)
+    if lista.status == StatusLista.CONCLUIDA:
+        raise AppError(
+            "Listas concluídas são somente leitura e não aceitam novos itens.",
+            code="list_completed_readonly",
+        )
+
+    await _validate_category_and_unit(
+        db,
+        categoria_id=payload.categoria_id,
+        unidade_codigo=payload.unidade_codigo,
+    )
+
+    default_cat_id = payload.categoria_id or await repository.get_default_category_id(
+        db
+    )
+    default_unit = payload.unidade_codigo or "un"
+
+    produto = await repository.get_or_create_produto(
+        db,
+        familia_id=lista.familia_id,
+        nome=payload.nome,
+        default_category_id=default_cat_id,
+        default_unit_code=default_unit,
+        criado_por=usuario_id,
+    )
+
+    # RN05: se o produto já existe na lista e ainda não foi comprado, soma sem bloquear
+    if not payload.forcar_novo:
+        existing = await repository.find_unpurchased_item(
+            db, lista_id, produto.id
+        )
+        if existing is not None:
+            qtd_anterior = float(existing.quantidade)
+            existing.quantidade = existing.quantidade + payload.quantidade
+            if payload.observacao and not existing.observacao:
+                existing.observacao = payload.observacao
+            await repository.save_changes(db)
+            details = await repository.get_item_with_details(db, existing.id)
+            if details is None:
+                raise NotFoundError("Item não encontrado após atualização.")
+            item_obj, prod_obj, cat_obj = details
+            return AddItemResultResponse(
+                acao_aplicada="somado",
+                quantidade_anterior=qtd_anterior,
+                quantidade_adicionada=float(payload.quantidade),
+                item=_to_item_response(item_obj, prod_obj, cat_obj),
+            )
+
+    next_ordem = await repository.get_next_ordem_insercao(db, lista_id)
+    new_item = await repository.create_item(
+        db,
+        lista_id=lista_id,
+        produto_id=produto.id,
+        categoria_id=payload.categoria_id or produto.categoria_padrao_id,
+        unidade_codigo=payload.unidade_codigo or produto.unidade_padrao_codigo,
+        quantidade=payload.quantidade,
+        observacao=payload.observacao,
+        ordem_insercao=next_ordem,
+        adicionado_por=usuario_id,
+    )
+    details = await repository.get_item_with_details(db, new_item.id)
+    if details is None:
+        raise NotFoundError("Item não encontrado após criação.")
+    item_obj, prod_obj, cat_obj = details
+    return AddItemResultResponse(
+        acao_aplicada="criado",
+        quantidade_anterior=None,
+        quantidade_adicionada=float(payload.quantidade),
+        item=_to_item_response(item_obj, prod_obj, cat_obj),
+    )
+
+
+async def update_item(
+    db: AsyncSession,
+    item_id: UUID,
+    usuario_id: UUID,
+    payload: ItemUpdate,
+) -> ItemResponse:
+    item = await repository.get_item_by_id(db, item_id)
+    if item is None:
+        raise NotFoundError("Item não encontrado.")
+
+    lista = await require_list_access(db, item.lista_id, usuario_id)
+    if lista.status == StatusLista.CONCLUIDA:
+        raise AppError(
+            "Listas concluídas são somente leitura.",
+            code="list_completed_readonly",
+        )
+
+    await _validate_category_and_unit(
+        db,
+        categoria_id=payload.categoria_id,
+        unidade_codigo=payload.unidade_codigo,
+    )
+
+    if "quantidade" in payload.model_fields_set:
+        if payload.quantidade is None:
+            raise ValidationDomainError("A quantidade não pode ser nula.")
+        item.quantidade = payload.quantidade
+
+    if "unidade_codigo" in payload.model_fields_set:
+        if payload.unidade_codigo is None:
+            raise ValidationDomainError("A unidade não pode ser nula.")
+        item.unidade_codigo = payload.unidade_codigo
+
+    if "categoria_id" in payload.model_fields_set:
+        if payload.categoria_id is None:
+            raise ValidationDomainError("A categoria não pode ser nula.")
+        item.categoria_id = payload.categoria_id
+
+    if "observacao" in payload.model_fields_set:
+        item.observacao = payload.observacao
+
+    if "nome" in payload.model_fields_set:
+        if payload.nome is None:
+            raise ValidationDomainError("O nome do item não pode ser nulo.")
+        target_produto = await repository.get_or_create_produto(
+            db,
+            familia_id=lista.familia_id,
+            nome=payload.nome,
+            default_category_id=item.categoria_id,
+            default_unit_code=item.unidade_codigo,
+            criado_por=usuario_id,
+        )
+        item.produto_id = target_produto.id
+
+    # Atualiza padrões do catálogo familiar para melhorar sugestões futuras (RF08)
+    produto = await repository.get_produto_by_id(db, item.produto_id)
+    if produto is not None:
+        if "categoria_id" in payload.model_fields_set:
+            produto.categoria_padrao_id = item.categoria_id
+        if "unidade_codigo" in payload.model_fields_set:
+            produto.unidade_padrao_codigo = item.unidade_codigo
+
+    await repository.save_changes(db)
+    details = await repository.get_item_with_details(db, item.id)
+    if details is None:
+        raise NotFoundError("Item não encontrado após atualização.")
+    item_obj, prod_obj, cat_obj = details
+    return _to_item_response(item_obj, prod_obj, cat_obj)
+
+
+async def delete_item(
+    db: AsyncSession,
+    item_id: UUID,
+    usuario_id: UUID,
+) -> None:
+    item = await repository.get_item_by_id(db, item_id)
+    if item is None:
+        raise NotFoundError("Item não encontrado.")
+
+    lista = await require_list_access(db, item.lista_id, usuario_id)
+    if lista.status == StatusLista.CONCLUIDA:
+        raise AppError(
+            "Listas concluídas são somente leitura.",
+            code="list_completed_readonly",
+        )
+
+    await repository.delete_item(db, item)

@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
 
+import { ListItemsWorkspace } from "@/components/list-items-workspace";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -20,7 +21,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { fetchListDetail, formatPlannedDate } from "@/lib/lists-api";
+import {
+  fetchCategories,
+  fetchListDetail,
+  fetchUnits,
+  formatPlannedDate,
+} from "@/lib/lists-api";
 import { useAuth } from "@/providers/auth-provider";
 
 function ListDetailContent() {
@@ -41,7 +47,27 @@ function ListDetailContent() {
     enabled: Boolean(accessToken && listaId),
   });
 
-  if (authLoading || !session || listQuery.isLoading) {
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => fetchCategories(accessToken!),
+    enabled: Boolean(accessToken),
+    staleTime: 1000 * 60 * 30,
+  });
+
+  const unitsQuery = useQuery({
+    queryKey: ["units"],
+    queryFn: () => fetchUnits(accessToken!),
+    enabled: Boolean(accessToken),
+    staleTime: 1000 * 60 * 30,
+  });
+
+  if (
+    authLoading ||
+    !session ||
+    listQuery.isLoading ||
+    categoriesQuery.isLoading ||
+    unitsQuery.isLoading
+  ) {
     return (
       <main className="flex flex-1 items-center justify-center p-4">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -129,17 +155,12 @@ function ListDetailContent() {
         </div>
       </div>
 
-      <Card className="border-dashed">
-        <CardHeader>
-          <CardTitle className="text-base">
-            Itens do carrinho (Etapa 4)
-          </CardTitle>
-          <CardDescription>
-            Na Etapa 4 vamos adicionar aqui a entrada rápida contínua, o
-            autocompletar inteligente por família e o agrupamento por corredor.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <ListItemsWorkspace
+        token={accessToken!}
+        lista={lista}
+        categories={categoriesQuery.data ?? []}
+        units={unitsQuery.data ?? []}
+      />
     </main>
   );
 }
