@@ -59,6 +59,15 @@ export function ItemDetailDialog({
       if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
         throw new Error("Informe uma quantidade maior que zero.");
       }
+      if (
+        selectedUnit &&
+        !selectedUnit.permite_decimal &&
+        !Number.isInteger(parsedQty)
+      ) {
+        throw new Error(
+          `A unidade "${selectedUnit.codigo}" aceita apenas números inteiros.`,
+        );
+      }
       return updateListItem(token, item.id, {
         nome: nome.trim(),
         quantidade: parsedQty,
@@ -149,9 +158,11 @@ export function ItemDetailDialog({
               <Input
                 id="item-qty"
                 type="number"
-                inputMode="decimal"
-                min="0.001"
-                step={selectedUnit?.permite_decimal ? "0.1" : "1"}
+                inputMode={
+                  selectedUnit?.permite_decimal ? "decimal" : "numeric"
+                }
+                min={selectedUnit?.permite_decimal ? "0.001" : "1"}
+                step={selectedUnit?.permite_decimal ? "any" : "1"}
                 value={quantidade}
                 onChange={(e) => setQuantidade(e.target.value)}
                 className="min-h-12 text-base"
