@@ -1,39 +1,44 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
   Infinity as InfinityIcon,
   Loader2,
+  Play,
   ShoppingBag,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { ListItemsWorkspace } from "@/components/list-items-workspace";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ApiError } from "@/lib/api-client";
 import {
   fetchCategories,
   fetchListDetail,
   fetchUnits,
   formatPlannedDate,
+  startListShopping,
 } from "@/lib/lists-api";
 import { useAuth } from "@/providers/auth-provider";
 
 function ListDetailContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { session, accessToken, isLoading: authLoading } = useAuth();
   const listaId = typeof params?.id === "string" ? params.id : "";
+  const [startError, setStartError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !session) {
@@ -59,6 +64,24 @@ function ListDetailContent() {
     queryFn: () => fetchUnits(accessToken!),
     enabled: Boolean(accessToken),
     staleTime: 1000 * 60 * 30,
+  });
+
+  const startMutation = useMutation({
+    mutationFn: () => startListShopping(accessToken!, listaId),
+    onSuccess: async (updated) => {
+      setStartError(null);
+      queryClient.setQueryData(["list", listaId], updated);
+      await queryClient.invalidateQueries({
+        queryKey: ["lists", updated.familia_id],
+      });
+    },
+    onError: (err) => {
+      setStartError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível iniciar o modo Ida ao Mercado.",
+      );
+    },
   });
 
   if (
@@ -130,30 +153,54 @@ function ListDetailContent() {
         {lista.status === "em_andamento" && (
           <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
             <ShoppingBag className="h-3.5 w-3.5" />
-            Em Andamento
+            Modo Ida ao Mercado
           </span>
         )}
       </div>
 
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{lista.titulo}</h1>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-          {formattedDate ? (
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" />
-              {formattedDate}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">{lista.titulo}</h1>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            {formattedDate ? (
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" />
+                {formattedDate}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <InfinityIcon className="h-3.5 w-3.5" />
+                Lista contínua
+              </span>
+            )}
+            <span>
+              {lista.itens_comprados}/{lista.total_itens} itens comprados
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1">
-              <InfinityIcon className="h-3.5 w-3.5" />
-              Lista contínua
-            </span>
-          )}
-          <span>
-            {lista.itens_comprados}/{lista.total_itens} itens comprados
-          </span>
+          </div>
         </div>
+
+        {lista.status === "ativa" && (
+          <Button
+            type="button"
+            className="min-h-12 w-full gap-2 text-base sm:w-auto"
+            disabled={startMutation.isPending}
+            onClick={() => startMutation.mutate()}
+          >
+            {startMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4 fill-current" />
+            )}
+            Ida ao Mercado
+          </Button>
+        )}
       </div>
+
+      {startError && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          {startError}
+        </div>
+      )}
 
       <ListItemsWorkspace
         token={accessToken!}

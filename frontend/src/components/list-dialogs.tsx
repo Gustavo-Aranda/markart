@@ -1,7 +1,7 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
+import { formatQuantity } from "@/lib/items-api";
 import {
   createList,
   deleteList,
   duplicateList,
+  fetchLastCompletedMissing,
   updateList,
   type ListaCompras,
 } from "@/lib/lists-api";
@@ -39,19 +41,72 @@ export function CreateListDialog({
   const queryClient = useQueryClient();
   const [titulo, setTitulo] = useState("");
   const [dataPrevista, setDataPrevista] = useState("");
+  const [excludedMissingIds, setExcludedMissingIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const missingQuery = useQuery({
+    queryKey: ["last-completed-missing", familiaId],
+    queryFn: () => fetchLastCompletedMissing(token, familiaId),
+    enabled: open,
+  });
+
+  const missingItems = missingQuery.data?.itens ?? [];
+  const pastListTitle = missingQuery.data?.lista_titulo;
+  const selectedMissingIds = missingItems
+    .map((item) => item.id)
+    .filter((id) => !excludedMissingIds.has(id));
+
+  function toggleMissingItem(id: string) {
+    setExcludedMissingIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleAllMissing() {
+    if (selectedMissingIds.length === missingItems.length) {
+      setExcludedMissingIds(new Set(missingItems.map((i) => i.id)));
+    } else {
+      setExcludedMissingIds(new Set());
+    }
+  }
 
   const mutation = useMutation({
     mutationFn: () =>
       createList(token, familiaId, {
         titulo: titulo.trim(),
         data_prevista: dataPrevista ? dataPrevista : null,
+        itens_faltantes_ids:
+          selectedMissingIds.length > 0 ? selectedMissingIds : undefined,
       }),
     onSuccess: async () => {
       setTitulo("");
       setDataPrevista("");
+      setExcludedMissingIds(new Set());
       setErrorMessage(null);
-      await queryClient.invalidateQueries({ queryKey: ["lists", familiaId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["lists", familiaId] }),
+        queryClient.invalidateQueries({
+          queryKey: ["last-completed-missing", familiaId],
+        }),
+        ...(missingQuery.data?.lista_id
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: ["items", missingQuery.data.lista_id],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ["list", missingQuery.data.lista_id],
+              }),
+            ]
+          : []),
+      ]);
       onOpenChange(false);
     },
     onError: (err) => {
@@ -75,7 +130,7 @@ export function CreateListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Novo carrinho</DialogTitle>
           <DialogDescription>
@@ -128,6 +183,59 @@ export function CreateListDialog({
               disabled={mutation.isPending}
             />
           </div>
+
+          {missingItems.length > 0 && pastListTitle && (
+            <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-medium leading-snug">
+                  Gostaria de adicionar os itens faltantes da lista passada (
+                  <strong>{pastListTitle}</strong>)?
+                </p>
+                <button
+                  type="button"
+                  onClick={toggleAllMissing}
+                  className="shrink-0 text-xs font-medium text-primary underline"
+                >
+                  {selectedMissingIds.length === missingItems.length
+                    ? "Desmarcar todos"
+                    : "Marcar todos"}
+                </button>
+              </div>
+
+              <ul className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {missingItems.map((item) => {
+                  const checked = !excludedMissingIds.has(item.id);
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleMissingItem(item.id)}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                              checked
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-input bg-background"
+                            }`}
+                          >
+                            {checked && <Check className="h-3.5 w-3.5" />}
+                          </span>
+                          <span className="truncate font-medium">
+                            {item.produto_nome}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                          {formatQuantity(item.quantidade, item.unidade_codigo)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {errorMessage && (
             <p className="text-xs text-destructive">{errorMessage}</p>
@@ -208,7 +316,7 @@ export function EditListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Editar carrinho</DialogTitle>
           <DialogDescription>
@@ -330,7 +438,7 @@ export function DuplicateListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Duplicar carrinho</DialogTitle>
           <DialogDescription>
@@ -437,7 +545,7 @@ export function DeleteListDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Excluir carrinho?</DialogTitle>
           <DialogDescription>

@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api-client";
+import type { ItemLista } from "@/lib/items-api";
 
 export type StatusLista = "ativa" | "em_andamento" | "concluida";
 
@@ -33,6 +34,26 @@ export interface ListaCompras {
   atualizado_em: string;
 }
 
+export interface UltimaConcluidaFaltantes {
+  lista_id: string | null;
+  lista_titulo: string | null;
+  concluida_em: string | null;
+  itens: ItemLista[];
+}
+
+export interface ListaCompletePayload {
+  acao_faltantes: "descartar" | "transferir";
+  lista_destino_id?: string | null;
+  criar_nova_lista?: boolean;
+  novo_titulo?: string | null;
+}
+
+export interface ListaCompleteResponse {
+  lista: ListaCompras;
+  itens_transferidos: number;
+  lista_destino_id: string | null;
+}
+
 export function formatPlannedDate(isoDate: string | null): string | null {
   if (!isoDate) return null;
   const parts = isoDate.split("-");
@@ -64,10 +85,21 @@ export function fetchListDetail(token: string, listaId: string) {
   return apiFetch<ListaCompras>(`/lists/${listaId}`, { token });
 }
 
+export function fetchLastCompletedMissing(token: string, familiaId: string) {
+  return apiFetch<UltimaConcluidaFaltantes>(
+    `/households/${familiaId}/lists/last-completed-missing`,
+    { token },
+  );
+}
+
 export function createList(
   token: string,
   familiaId: string,
-  payload: { titulo: string; data_prevista: string | null },
+  payload: {
+    titulo: string;
+    data_prevista: string | null;
+    itens_faltantes_ids?: string[];
+  },
 ) {
   return apiFetch<ListaCompras>(`/households/${familiaId}/lists`, {
     method: "POST",
@@ -101,6 +133,25 @@ export function duplicateList(
   payload: { titulo?: string; data_prevista?: string | null },
 ) {
   return apiFetch<ListaCompras>(`/lists/${listaId}/duplicate`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function startListShopping(token: string, listaId: string) {
+  return apiFetch<ListaCompras>(`/lists/${listaId}/start`, {
+    method: "POST",
+    token,
+  });
+}
+
+export function completeListShopping(
+  token: string,
+  listaId: string,
+  payload: ListaCompletePayload,
+) {
+  return apiFetch<ListaCompleteResponse>(`/lists/${listaId}/complete`, {
     method: "POST",
     token,
     body: JSON.stringify(payload),

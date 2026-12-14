@@ -100,3 +100,15 @@ export function deleteListItem(token: string, itemId: string) {
     token,
   });
 }
+
+export function checkListItem(
+  token: string,
+  itemId: string,
+  comprado: boolean,
+) {
+  return apiFetch<ItemLista>(`/items/${itemId}/check`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ comprado }),
+  });
+}
