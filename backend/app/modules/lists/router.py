@@ -10,10 +10,13 @@ from app.modules.lists import service
 from app.modules.lists.models import StatusLista
 from app.modules.lists.schemas import (
     CategoriaResponse,
+    ListaCompleteRequest,
+    ListaCompleteResponse,
     ListaCreate,
     ListaDuplicateRequest,
     ListaResponse,
     ListaUpdate,
+    UltimaConcluidaFaltantesResponse,
     UnidadeMedidaResponse,
 )
 
@@ -51,6 +54,21 @@ async def list_household_lists(
     """Lista os carrinhos/listas de compras da família."""
     return await service.list_household_lists(
         db, familia_id, current_user.id, status_filter=status_filter
+    )
+
+
+@router.get(
+    "/households/{familia_id}/lists/last-completed-missing",
+    response_model=UltimaConcluidaFaltantesResponse,
+)
+async def get_last_completed_missing_items(
+    familia_id: UUID,
+    current_user: Perfil = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UltimaConcluidaFaltantesResponse:
+    """Retorna os itens não comprados da última lista concluída da família."""
+    return await service.get_last_completed_missing(
+        db, familia_id, current_user.id
     )
 
 
@@ -114,3 +132,27 @@ async def duplicate_list(
 ) -> ListaResponse:
     """Duplica uma lista reaproveitando itens como não comprados (RF04)."""
     return await service.duplicate_list(db, lista_id, current_user, payload)
+
+
+@router.post("/lists/{lista_id}/start", response_model=ListaResponse)
+async def start_list_shopping(
+    lista_id: UUID,
+    current_user: Perfil = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ListaResponse:
+    """Ativa o modo 'Ida ao Mercado', mudando status para em_andamento (RF05)."""
+    return await service.start_list_shopping(db, lista_id, current_user.id)
+
+
+@router.post(
+    "/lists/{lista_id}/complete",
+    response_model=ListaCompleteResponse,
+)
+async def complete_list_shopping(
+    lista_id: UUID,
+    payload: ListaCompleteRequest = ListaCompleteRequest(),
+    current_user: Perfil = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ListaCompleteResponse:
+    """Conclui a compra e transfere ou mantém os itens não comprados (RN06)."""
+    return await service.complete_list_shopping(db, lista_id, current_user, payload)

@@ -88,6 +88,10 @@ class ItemResponse(BaseModel):
     atualizado_em: datetime
 
 
+class ItemCheckRequest(BaseModel):
+    comprado: bool
+
+
 class AddItemResultResponse(BaseModel):
     acao_aplicada: Literal["criado", "somado"]
     quantidade_anterior: float | None = None

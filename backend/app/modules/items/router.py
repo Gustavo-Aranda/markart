@@ -9,6 +9,7 @@ from app.modules.households.models import Perfil
 from app.modules.items import service
 from app.modules.items.schemas import (
     AddItemResultResponse,
+    ItemCheckRequest,
     ItemCreate,
     ItemResponse,
     ItemUpdate,
@@ -77,3 +78,14 @@ async def delete_item(
     """Exclui um item da lista (permitido a qualquer membro da família - RN02)."""
     await service.delete_item(db, item_id, current_user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch("/items/{item_id}/check", response_model=ItemResponse)
+async def check_item(
+    item_id: UUID,
+    payload: ItemCheckRequest,
+    current_user: Perfil = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ItemResponse:
+    """Marca ou desmarca item como comprado de forma idempotente (RF10, RN07)."""
+    return await service.check_item(db, item_id, current_user.id, payload)

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,7 @@ from app.modules.items import repository
 from app.modules.items.models import Categoria, ItemLista, ProdutoFamilia
 from app.modules.items.schemas import (
     AddItemResultResponse,
+    ItemCheckRequest,
     ItemCreate,
     ItemResponse,
     ItemUpdate,
@@ -255,3 +257,51 @@ async def delete_item(
         )
 
     await repository.delete_item(db, item)
+
+
+async def check_item(
+    db: AsyncSession,
+    item_id: UUID,
+    usuario_id: UUID,
+    payload: ItemCheckRequest,
+) -> ItemResponse:
+    item = await repository.get_item_by_id(db, item_id)
+    if item is None:
+        raise NotFoundError("Item não encontrado.")
+
+    lista = await require_list_access(db, item.lista_id, usuario_id)
+    if lista.status == StatusLista.CONCLUIDA:
+        raise AppError(
+            "Listas concluídas são somente leitura.",
+            code="list_completed_readonly",
+        )
+    if lista.status != StatusLista.EM_ANDAMENTO:
+        raise AppError(
+            "Inicie o modo 'Ida ao Mercado' antes de marcar itens como comprados.",
+            code="list_not_in_progress",
+        )
+
+    # RN07: endpoint idempotente com estado explícito (preserva primeiro comprador se já true)
+    if payload.comprado:
+        if not item.comprado:
+            item.comprado = True
+            item.comprado_por = usuario_id
+            item.comprado_em = datetime.now(UTC)
+            await repository.save_changes(db)
+    else:
+        if item.comprado:
+            item.comprado = False
+            item.comprado_por = None
+            item.comprado_em = None
+            await repository.save_changes(db)
+
+    produto = await repository.get_produto_by_id(db, item.produto_id)
+    cat_obj = await repository.get_categoria_by_id(db, item.categoria_id)
+    if produto is None or cat_obj is None:
+        details = await repository.get_item_with_details(db, item.id)
+        if details is None:
+            raise NotFoundError("Item não encontrado.")
+        item_obj, prod_obj, cat_fallback = details
+        return _to_item_response(item_obj, prod_obj, cat_fallback)
+
+    return _to_item_response(item, produto, cat_obj)

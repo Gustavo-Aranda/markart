@@ -1,11 +1,16 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import Integer, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.households.models import MembroFamilia, Perfil
-from app.modules.items.models import Categoria, ItemLista, UnidadeMedida
+from app.modules.items.models import (
+    Categoria,
+    ItemLista,
+    ProdutoFamilia,
+    UnidadeMedida,
+)
 from app.modules.lists.models import ListaCompras, StatusLista
 
 
@@ -181,3 +186,163 @@ async def duplicate_lista(
     await db.commit()
     await db.refresh(nova_lista)
     return nova_lista, len(source_items)
+
+
+async def get_last_completed_with_missing_items(
+    db: AsyncSession, familia_id: UUID
+) -> tuple[ListaCompras, list[tuple[ItemLista, ProdutoFamilia, Categoria]]] | None:
+    last_stmt = (
+        select(ListaCompras)
+        .where(
+            and_(
+                ListaCompras.familia_id == familia_id,
+                ListaCompras.status == StatusLista.CONCLUIDA,
+            )
+        )
+        .order_by(
+            ListaCompras.concluida_em.desc().nullslast(),
+            ListaCompras.atualizado_em.desc(),
+        )
+        .limit(1)
+    )
+    last_lista = (await db.execute(last_stmt)).scalar_one_or_none()
+    if last_lista is None:
+        return None
+
+    missing_stmt = (
+        select(ItemLista, ProdutoFamilia, Categoria)
+        .join(ProdutoFamilia, ProdutoFamilia.id == ItemLista.produto_id)
+        .join(Categoria, Categoria.id == ItemLista.categoria_id)
+        .where(
+            and_(
+                ItemLista.lista_id == last_lista.id,
+                ItemLista.comprado.is_(False),
+            )
+        )
+        .order_by(
+            Categoria.ordem_corredor.asc(),
+            ItemLista.ordem_insercao.asc(),
+            ItemLista.criado_em.asc(),
+        )
+    )
+    rows = list((await db.execute(missing_stmt)).tuples().all())
+    return (last_lista, rows)
+
+
+async def move_missing_items_to_lista(
+    db: AsyncSession,
+    *,
+    familia_id: UUID,
+    destino_lista_id: UUID,
+    item_ids: list[UUID],
+) -> int:
+    if not item_ids:
+        return 0
+
+    stmt = (
+        select(ItemLista)
+        .join(ListaCompras, ListaCompras.id == ItemLista.lista_id)
+        .where(
+            and_(
+                ItemLista.id.in_(item_ids),
+                ItemLista.comprado.is_(False),
+                ListaCompras.familia_id == familia_id,
+                ListaCompras.status == StatusLista.CONCLUIDA,
+            )
+        )
+        .order_by(ItemLista.ordem_insercao.asc(), ItemLista.criado_em.asc())
+    )
+    items = list((await db.execute(stmt)).scalars().all())
+    if not items:
+        return 0
+
+    max_order_stmt = select(
+        func.coalesce(func.max(ItemLista.ordem_insercao), -1)
+    ).where(ItemLista.lista_id == destino_lista_id)
+    next_order = int((await db.execute(max_order_stmt)).scalar_one())
+
+    for item in items:
+        next_order += 1
+        item.lista_id = destino_lista_id
+        item.ordem_insercao = next_order
+
+    await db.commit()
+    return len(items)
+
+
+async def complete_lista_transaction(
+    db: AsyncSession,
+    *,
+    lista: ListaCompras,
+    concluded_at: datetime,
+    transfer_to_lista: ListaCompras | None = None,
+    create_new_list_title: str | None = None,
+    criado_por: UUID | None = None,
+) -> tuple[ListaCompras, int, UUID | None]:
+    destino: ListaCompras | None = transfer_to_lista
+
+    missing_stmt = (
+        select(ItemLista)
+        .where(
+            and_(
+                ItemLista.lista_id == lista.id,
+                ItemLista.comprado.is_(False),
+            )
+        )
+        .order_by(ItemLista.ordem_insercao.asc(), ItemLista.criado_em.asc())
+    )
+    missing_items = list((await db.execute(missing_stmt)).scalars().all())
+
+    moved_count = 0
+    if missing_items and (destino is not None or create_new_list_title is not None):
+        if destino is None and create_new_list_title is not None:
+            if criado_por is None:
+                criado_por = lista.criado_por
+            destino = ListaCompras(
+                familia_id=lista.familia_id,
+                criado_por=criado_por,
+                titulo=create_new_list_title,
+                status=StatusLista.ATIVA,
+                lista_origem_id=lista.id,
+            )
+            db.add(destino)
+            await db.flush()
+
+        if destino is not None:
+            dest_unpurchased_stmt = select(ItemLista).where(
+                and_(
+                    ItemLista.lista_id == destino.id,
+                    ItemLista.comprado.is_(False),
+                )
+            )
+            dest_unpurchased = {
+                i.produto_id: i
+                for i in (await db.execute(dest_unpurchased_stmt)).scalars().all()
+            }
+
+            max_order_stmt = select(
+                func.coalesce(func.max(ItemLista.ordem_insercao), -1)
+            ).where(ItemLista.lista_id == destino.id)
+            next_order = int((await db.execute(max_order_stmt)).scalar_one())
+
+            for item in missing_items:
+                existing_target = dest_unpurchased.get(item.produto_id)
+                if existing_target is not None:
+                    existing_target.quantidade = (
+                        existing_target.quantidade + item.quantidade
+                    )
+                    if item.observacao and not existing_target.observacao:
+                        existing_target.observacao = item.observacao
+                    await db.delete(item)
+                else:
+                    next_order += 1
+                    item.lista_id = destino.id
+                    item.ordem_insercao = next_order
+                    dest_unpurchased[item.produto_id] = item
+                moved_count += 1
+
+    lista.status = StatusLista.CONCLUIDA
+    lista.concluida_em = concluded_at
+    await db.commit()
+    await db.refresh(lista)
+    return (lista, moved_count, destino.id if destino is not None else None)

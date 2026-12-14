@@ -1,8 +1,10 @@
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.items.schemas import ItemResponse
 from app.modules.lists.models import StatusLista
 
 
@@ -33,6 +35,7 @@ def _clean_title(value: str) -> str:
 class ListaCreate(BaseModel):
     titulo: str = Field(..., min_length=1, max_length=120)
     data_prevista: date | None = None
+    itens_faltantes_ids: list[UUID] = Field(default_factory=list)
 
     @field_validator("titulo")
     @classmethod
@@ -82,3 +85,30 @@ class ListaResponse(BaseModel):
     concluida_em: datetime | None = None
     criado_em: datetime
     atualizado_em: datetime
+
+
+class ListaCompleteRequest(BaseModel):
+    acao_faltantes: Literal["descartar", "transferir"] = "descartar"
+    lista_destino_id: UUID | None = None
+    criar_nova_lista: bool = False
+    novo_titulo: str | None = Field(default=None, min_length=1, max_length=120)
+
+    @field_validator("novo_titulo")
+    @classmethod
+    def validate_novo_titulo(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _clean_title(value)
+
+
+class ListaCompleteResponse(BaseModel):
+    lista: ListaResponse
+    itens_transferidos: int = 0
+    lista_destino_id: UUID | None = None
+
+
+class UltimaConcluidaFaltantesResponse(BaseModel):
+    lista_id: UUID | None = None
+    lista_titulo: str | None = None
+    concluida_em: datetime | None = None
+    itens: list[ItemResponse] = Field(default_factory=list)
