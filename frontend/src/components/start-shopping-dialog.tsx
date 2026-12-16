@@ -96,7 +96,7 @@ export function StartShoppingDialog({
 
         <div className="space-y-3 py-1">
           {errorMessage && (
-            <p className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+            <p className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-xs font-semibold text-destructive">
               {errorMessage}
             </p>
           )}
@@ -107,7 +107,7 @@ export function StartShoppingDialog({
               <span>Carregando membros da família...</span>
             </div>
           ) : otherMembers.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-3.5 text-xs text-muted-foreground">
+            <p className="rounded-xl border border-dashed border-border bg-background/60 p-3.5 text-xs text-muted-foreground">
               Não há outros membros na família ainda. Você iniciará a compra
               sozinho.
             </p>
@@ -122,18 +122,18 @@ export function StartShoppingDialog({
                       onClick={() => toggleCompanion(membro.usuario_id)}
                       className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors ${
                         selected
-                          ? "border-primary bg-primary/[0.06]"
-                          : "bg-background hover:bg-accent"
+                          ? "border-primary bg-primary/10"
+                          : "border-border/80 bg-surface-elevated hover:bg-card/55"
                       }`}
                     >
-                      <span className="truncate font-medium">
+                      <span className="truncate font-semibold text-foreground">
                         {membro.nome_exibicao}
                       </span>
                       <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${
                           selected
                             ? "border-primary bg-primary text-primary-foreground"
-                            : "border-muted-foreground/40 bg-background"
+                            : "border-muted-foreground/45 bg-surface-elevated"
                         }`}
                       >
                         {selected && <Check className="h-4 w-4 stroke-[3]" />}
@@ -146,7 +146,7 @@ export function StartShoppingDialog({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -158,7 +158,8 @@ export function StartShoppingDialog({
           </Button>
           <Button
             type="button"
-            className="min-h-12 gap-2"
+            variant="cta"
+            className="min-h-12 gap-2 tabular-nums"
             disabled={startMutation.isPending || membersQuery.isLoading}
             onClick={() => startMutation.mutate()}
           >

@@ -15,6 +15,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { ListItemsWorkspace } from "@/components/list-items-workspace";
+import { MarkartSkeleton } from "@/components/motion";
 import { StartShoppingDialog } from "@/components/start-shopping-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -72,8 +73,8 @@ function ListDetailContent() {
     unitsQuery.isLoading
   ) {
     return (
-      <main className="flex flex-1 items-center justify-center p-4">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 sm:p-6">
+        <MarkartSkeleton rows={4} />
       </main>
     );
   }
@@ -85,7 +86,7 @@ function ListDetailContent() {
           href="/"
           className={buttonVariants({
             variant: "ghost",
-            className: "w-fit gap-2",
+            className: "min-h-12 w-fit gap-2",
           })}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -93,7 +94,7 @@ function ListDetailContent() {
         </Link>
         <Card className="border-destructive/40">
           <CardHeader>
-            <CardTitle className="text-base text-destructive">
+            <CardTitle className="text-destructive">
               Não foi possível carregar este carrinho
             </CardTitle>
             <CardDescription>
@@ -117,7 +118,7 @@ function ListDetailContent() {
           href="/"
           className={buttonVariants({
             variant: "ghost",
-            className: "min-h-11 gap-2 px-3",
+            className: "min-h-12 gap-2 px-3",
           })}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -125,13 +126,13 @@ function ListDetailContent() {
         </Link>
 
         {lista.status === "concluida" && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Concluída (somente leitura)
           </span>
         )}
         {lista.status === "em_andamento" && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
+          <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">
             <ShoppingBag className="h-3.5 w-3.5" />
             Modo Ida ao Mercado
           </span>
@@ -140,20 +141,22 @@ function ListDetailContent() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">{lista.titulo}</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+            {lista.titulo}
+          </h1>
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             {formattedDate ? (
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Calendar className="h-3.5 w-3.5 text-primary" />
                 {formattedDate}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1">
-                <InfinityIcon className="h-3.5 w-3.5" />
+                <InfinityIcon className="h-3.5 w-3.5 text-primary" />
                 Lista contínua
               </span>
             )}
-            <span>
+            <span className="font-bold text-primary tabular-nums">
               {lista.itens_comprados}/{lista.total_itens} itens comprados
             </span>
           </div>
@@ -162,6 +165,7 @@ function ListDetailContent() {
         {lista.status === "ativa" && (
           <Button
             type="button"
+            variant="cta"
             className="min-h-12 w-full gap-2 text-base sm:w-auto"
             onClick={() => setStartDialogOpen(true)}
           >
@@ -196,7 +200,7 @@ export default function ListDetailPage() {
     <Suspense
       fallback={
         <main className="flex flex-1 items-center justify-center p-4">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </main>
       }
     >

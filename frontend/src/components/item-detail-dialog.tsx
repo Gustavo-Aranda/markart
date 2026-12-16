@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { HoldToConfirmButton } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -137,7 +138,7 @@ export function ItemDetailDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="item-name" className="text-sm font-medium">
+            <label htmlFor="item-name" className="text-sm font-semibold">
               Produto
             </label>
             <Input
@@ -152,7 +153,7 @@ export function ItemDetailDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label htmlFor="item-qty" className="text-sm font-medium">
+              <label htmlFor="item-qty" className="text-sm font-semibold">
                 Quantidade
               </label>
               <Input
@@ -165,20 +166,20 @@ export function ItemDetailDialog({
                 step={selectedUnit?.permite_decimal ? "any" : "1"}
                 value={quantidade}
                 onChange={(e) => setQuantidade(e.target.value)}
-                className="min-h-12 text-base"
+                className="min-h-12 text-base font-bold text-primary tabular-nums"
                 disabled={updateMutation.isPending}
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="item-unit" className="text-sm font-medium">
+              <label htmlFor="item-unit" className="text-sm font-semibold">
                 Unidade
               </label>
               <select
                 id="item-unit"
                 value={unidadeCodigo}
                 onChange={(e) => setUnidadeCodigo(e.target.value)}
-                className="flex min-h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-12 w-full rounded-xl border border-input bg-surface-elevated px-3.5 py-2 font-sans text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/25"
                 disabled={updateMutation.isPending}
               >
                 {units.map((u) => (
@@ -191,14 +192,14 @@ export function ItemDetailDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="item-category" className="text-sm font-medium">
+            <label htmlFor="item-category" className="text-sm font-semibold">
               Corredor / Categoria
             </label>
             <select
               id="item-category"
               value={categoriaId}
               onChange={(e) => setCategoriaId(e.target.value)}
-              className="flex min-h-12 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-12 w-full rounded-xl border border-input bg-surface-elevated px-3.5 py-2 font-sans text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/25"
               disabled={updateMutation.isPending}
             >
               {categories.map((cat) => (
@@ -210,7 +211,7 @@ export function ItemDetailDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="item-notes" className="text-sm font-medium">
+            <label htmlFor="item-notes" className="text-sm font-semibold">
               Observação breve (opcional)
             </label>
             <Input
@@ -225,37 +226,33 @@ export function ItemDetailDialog({
           </div>
 
           {errorMessage && (
-            <p className="text-xs text-destructive">{errorMessage}</p>
+            <p className="text-xs font-semibold text-destructive">
+              {errorMessage}
+            </p>
           )}
 
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-            <Button
-              type="button"
-              variant="destructive"
-              className="min-h-11 gap-2"
+            <HoldToConfirmButton
+              label="Segure p/ remover"
+              holdingLabel="Removendo..."
+              ariaLabel={`Segure para remover ${item.produto_nome}`}
               disabled={deleteMutation.isPending || updateMutation.isPending}
-              onClick={() => deleteMutation.mutate()}
-            >
-              {deleteMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4" />
-              )}
-              Remover
-            </Button>
+              onConfirm={() => deleteMutation.mutate()}
+              className="w-full sm:w-auto"
+            />
 
             <div className="flex gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 flex-1 sm:flex-initial"
+                className="min-h-12 flex-1 sm:flex-initial"
                 onClick={() => onOpenChange(false)}
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
-                className="min-h-11 flex-1 gap-2 sm:flex-initial"
+                className="min-h-12 flex-1 gap-2 sm:flex-initial"
                 disabled={updateMutation.isPending || deleteMutation.isPending}
               >
                 {updateMutation.isPending && (

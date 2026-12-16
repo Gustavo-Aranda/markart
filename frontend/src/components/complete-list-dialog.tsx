@@ -113,7 +113,7 @@ export function CompleteListDialog({
           </DialogTitle>
           <DialogDescription>
             Restaram{" "}
-            <strong>
+            <strong className="font-bold text-primary tabular-nums">
               {missingCount} {missingCount === 1 ? "item" : "itens"}
             </strong>{" "}
             sem marcar em &ldquo;{lista.titulo}&rdquo;. Escolha uma lista aberta
@@ -123,13 +123,13 @@ export function CompleteListDialog({
 
         <div className="space-y-4">
           {errorMessage && (
-            <p className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
+            <p className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-xs font-semibold text-destructive">
               {errorMessage}
             </p>
           )}
 
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-bold uppercase tracking-wider text-primary">
               Listas abertas da família
             </p>
 
@@ -139,7 +139,7 @@ export function CompleteListDialog({
                 <span>Buscando listas abertas...</span>
               </div>
             ) : openFamilyLists.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+              <p className="rounded-xl border border-dashed border-border bg-background/60 p-3 text-xs text-muted-foreground">
                 Não há outras listas abertas na família no momento.
               </p>
             ) : (
@@ -149,7 +149,7 @@ export function CompleteListDialog({
                     key={target.id}
                     type="button"
                     variant="outline"
-                    className="min-h-12 w-full justify-between px-3 text-left"
+                    className="min-h-12 w-full justify-between px-3.5 text-left"
                     disabled={completeMutation.isPending}
                     onClick={() =>
                       completeMutation.mutate({
@@ -160,11 +160,11 @@ export function CompleteListDialog({
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <ShoppingCart className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="truncate font-medium">
+                      <span className="truncate font-semibold">
                         {target.titulo}
                       </span>
                     </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
                   </Button>
                 ))}
               </div>
@@ -185,11 +185,11 @@ export function CompleteListDialog({
           ) : (
             <form
               onSubmit={handleCreateAndTransfer}
-              className="space-y-2.5 rounded-lg border bg-muted/30 p-3"
+              className="space-y-2.5 rounded-xl border border-border/80 bg-card/45 p-3.5"
             >
               <label
                 htmlFor="new-missing-list-title"
-                className="text-xs font-medium"
+                className="text-xs font-bold uppercase tracking-wider text-primary"
               >
                 Nome da nova lista
               </label>
@@ -198,28 +198,27 @@ export function CompleteListDialog({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 maxLength={120}
-                className="min-h-11 text-sm"
+                className="min-h-12 text-base"
                 autoFocus
                 disabled={completeMutation.isPending}
               />
               <div className="flex gap-2">
                 <Button
                   type="button"
-                  size="sm"
                   variant="ghost"
-                  className="min-h-10 flex-1"
+                  className="min-h-12 flex-1"
                   onClick={() => setCreatingNew(false)}
                 >
                   Voltar
                 </Button>
                 <Button
                   type="submit"
-                  size="sm"
-                  className="min-h-10 flex-1 gap-1.5"
+                  variant="cta"
+                  className="min-h-12 flex-1 gap-1.5"
                   disabled={completeMutation.isPending}
                 >
                   {completeMutation.isPending && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   )}
                   Criar e transferir
                 </Button>
@@ -227,7 +226,7 @@ export function CompleteListDialog({
             </form>
           )}
 
-          <div className="border-t pt-3">
+          <div className="border-t border-border/70 pt-3">
             <Button
               type="button"
               variant="ghost"

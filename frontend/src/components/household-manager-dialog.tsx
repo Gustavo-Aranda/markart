@@ -9,11 +9,15 @@ import {
   Loader2,
   Plus,
   Share2,
-  Trash2,
   Users,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import {
+  AnimatedIconSwap,
+  HoldToConfirmButton,
+  SkeletonHandoff,
+} from "@/components/motion";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -160,7 +164,7 @@ export function HouseholdManagerDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
+            <Users className="h-5 w-5 text-primary" />
             {activeHousehold.nome}
           </DialogTitle>
           <DialogDescription>
@@ -171,14 +175,14 @@ export function HouseholdManagerDialog({
 
         <div className="space-y-6">
           {actionError && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
               {actionError}
             </div>
           )}
 
           {households.length > 1 && (
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
                 Alternar família ativa
               </h3>
               <div className="flex flex-wrap gap-2">
@@ -188,9 +192,8 @@ export function HouseholdManagerDialog({
                     <Button
                       key={fam.id}
                       type="button"
-                      size="sm"
                       variant={isActive ? "default" : "outline"}
-                      className="min-h-10"
+                      className="min-h-12"
                       onClick={() => {
                         onSelectHousehold(fam);
                         onOpenChange(false);
@@ -205,44 +208,45 @@ export function HouseholdManagerDialog({
           )}
 
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-primary tabular-nums">
               Membros ({membersQuery.data?.length ?? "..."})
             </h3>
-            {membersQuery.isLoading ? (
-              <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Carregando membros...</span>
-              </div>
-            ) : (
-              <ul className="divide-y rounded-lg border">
+            <SkeletonHandoff
+              isLoading={membersQuery.isLoading}
+              skeletonRows={2}
+              skeletonRowClassName="min-h-12"
+            >
+              <ul className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background/65">
                 {membersQuery.data?.map((membro) => (
                   <li
                     key={membro.usuario_id}
-                    className="flex items-center justify-between px-3 py-2.5 text-sm"
+                    className="flex min-h-12 items-center justify-between px-3.5 py-2.5 text-sm"
                   >
-                    <span className="font-medium">{membro.nome_exibicao}</span>
+                    <span className="font-semibold text-foreground">
+                      {membro.nome_exibicao}
+                    </span>
                     {membro.eh_criador && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                        <Crown className="h-3 w-3" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-0.5 text-xs font-bold text-primary">
+                        <Crown className="h-3.5 w-3.5" />
                         Criador
                       </span>
                     )}
                   </li>
                 ))}
               </ul>
-            )}
+            </SkeletonHandoff>
           </section>
 
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
                 Convites ativos
               </h3>
               {activeHousehold.sou_criador && (
                 <Button
                   type="button"
-                  size="sm"
-                  className="min-h-10 gap-1.5"
+                  variant="cta"
+                  className="min-h-12 gap-1.5"
                   onClick={() => createInviteMutation.mutate()}
                   disabled={createInviteMutation.isPending}
                 >
@@ -261,75 +265,78 @@ export function HouseholdManagerDialog({
                 Carregando convites...
               </p>
             ) : !invitesQuery.data?.length ? (
-              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+              <p className="rounded-xl border border-dashed border-border bg-background/60 p-3.5 text-xs text-muted-foreground">
                 {activeHousehold.sou_criador
                   ? "Nenhum convite ativo no momento. Gere um código para compartilhar no WhatsApp."
                   : "Peça ao criador da família para gerar um código de convite."}
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="space-y-2.5">
                 {invitesQuery.data.map((convite) => {
                   const shareUrl = `${origin}/convite/${convite.codigo}`;
                   const whatsappText = encodeURIComponent(
                     `Entre na família "${activeHousehold.nome}" no Markart usando o código ${convite.codigo} ou o link: ${shareUrl}`,
                   );
+                  const isCodeCopied = copiedId === `code-${convite.id}`;
+                  const isLinkCopied = copiedId === `link-${convite.id}`;
+
                   return (
                     <li
                       key={convite.id}
-                      className="space-y-2 rounded-lg border p-3"
+                      className="space-y-2.5 rounded-xl border border-border/80 bg-background/70 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-base font-bold tracking-widest">
+                        <span className="font-sans text-base font-bold tracking-widest text-primary tabular-nums">
                           {convite.codigo}
                         </span>
                         {activeHousehold.sou_criador && (
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            aria-label="Revogar convite"
-                            className="h-10 w-10 text-destructive hover:text-destructive"
-                            onClick={() =>
+                          <HoldToConfirmButton
+                            ariaLabel={`Segure para revogar o convite ${convite.codigo}`}
+                            onConfirm={() =>
                               revokeInviteMutation.mutate(convite.id)
                             }
                             disabled={revokeInviteMutation.isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          />
                         )}
                       </div>
 
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
-                          size="sm"
                           variant="outline"
-                          className="min-h-10 flex-1 gap-1.5"
+                          className="min-h-12 flex-1 gap-2"
                           onClick={() =>
                             copyText(`code-${convite.id}`, convite.codigo)
                           }
                         >
-                          {copiedId === `code-${convite.id}` ? (
-                            <Check className="h-4 w-4 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                          Copiar código
+                          <AnimatedIconSwap
+                            stateKey={isCodeCopied ? "copied" : "copy"}
+                          >
+                            {isCodeCopied ? (
+                              <Check className="h-4 w-4 text-primary" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                          </AnimatedIconSwap>
+                          {isCodeCopied ? "Copiado!" : "Copiar código"}
                         </Button>
 
                         <Button
                           type="button"
-                          size="sm"
                           variant="outline"
-                          className="min-h-10 flex-1 gap-1.5"
+                          className="min-h-12 flex-1 gap-2"
                           onClick={() => copyText(`link-${convite.id}`, shareUrl)}
                         >
-                          {copiedId === `link-${convite.id}` ? (
-                            <Check className="h-4 w-4 text-emerald-600" />
-                          ) : (
-                            <Link2 className="h-4 w-4" />
-                          )}
-                          Copiar link
+                          <AnimatedIconSwap
+                            stateKey={isLinkCopied ? "copied" : "link"}
+                          >
+                            {isLinkCopied ? (
+                              <Check className="h-4 w-4 text-primary" />
+                            ) : (
+                              <Link2 className="h-4 w-4" />
+                            )}
+                          </AnimatedIconSwap>
+                          {isLinkCopied ? "Link copiado!" : "Copiar link"}
                         </Button>
 
                         <a
@@ -337,9 +344,8 @@ export function HouseholdManagerDialog({
                           target="_blank"
                           rel="noreferrer"
                           className={buttonVariants({
-                            size: "sm",
                             variant: "secondary",
-                            className: "min-h-10 gap-1.5",
+                            className: "min-h-12 gap-1.5",
                           })}
                         >
                           <Share2 className="h-4 w-4" />
@@ -353,8 +359,8 @@ export function HouseholdManagerDialog({
             )}
           </section>
 
-          <section className="space-y-3 border-t pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <section className="space-y-3 border-t border-border/70 pt-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
               Participar de outra família
             </h3>
             <form onSubmit={handleJoinFamily} className="flex gap-2">
@@ -362,12 +368,12 @@ export function HouseholdManagerDialog({
                 placeholder="Código do convite"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                className="min-h-11 font-mono uppercase"
+                className="min-h-12 text-base font-bold uppercase tracking-wider tabular-nums"
               />
               <Button
                 type="submit"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-12"
                 disabled={joinFamilyMutation.isPending}
               >
                 Entrar
@@ -379,12 +385,12 @@ export function HouseholdManagerDialog({
                 placeholder="Nome de uma nova família"
                 value={newFamilyName}
                 onChange={(e) => setNewFamilyName(e.target.value)}
-                className="min-h-11"
+                className="min-h-12 text-base"
               />
               <Button
                 type="submit"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-12"
                 disabled={createFamilyMutation.isPending}
               >
                 Criar

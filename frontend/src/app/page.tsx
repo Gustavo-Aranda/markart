@@ -5,16 +5,19 @@ import {
   ChevronDown,
   Loader2,
   LogOut,
+  Palette,
   ShoppingCart,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { HouseholdManagerDialog } from "@/components/household-manager-dialog";
 import { HouseholdOnboarding } from "@/components/household-onboarding";
 import { ListsDashboard } from "@/components/lists-dashboard";
-import { Button } from "@/components/ui/button";
+import { SkeletonHandoff } from "@/components/motion";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -32,8 +35,13 @@ import { useAuth } from "@/providers/auth-provider";
 
 export default function HomePage() {
   const router = useRouter();
-  const { session, accessToken, isLoading: authLoading, isConfigured, signOut } =
-    useAuth();
+  const {
+    session,
+    accessToken,
+    isLoading: authLoading,
+    isConfigured,
+    signOut,
+  } = useAuth();
 
   const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(
     () =>
@@ -100,7 +108,7 @@ export default function HomePage() {
   if (authLoading || !session) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-sm text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin" />
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span>Verificando sessão...</span>
       </main>
     );
@@ -108,41 +116,54 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-2xs">
               <ShoppingCart className="h-5 w-5" />
             </div>
             <div className="leading-tight">
-              <h1 className="text-base font-bold tracking-tight">Markart</h1>
+              <h1 className="font-heading text-lg font-bold tracking-tight text-primary">
+                Markart
+              </h1>
               <p className="text-xs text-muted-foreground">
                 {profileQuery.data?.nome_exibicao ?? session.user.email}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {activeHousehold && (
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 gap-1.5 px-3"
+                className="min-h-12 gap-1.5 px-3"
                 onClick={() => setManagerOpen(true)}
               >
-                <Users className="h-4 w-4" />
-                <span className="max-w-[120px] truncate sm:max-w-[180px]">
+                <Users className="h-4 w-4 text-primary" />
+                <span className="max-w-[115px] truncate font-heading font-semibold sm:max-w-[180px]">
                   {activeHousehold.nome}
                 </span>
                 <ChevronDown className="h-4 w-4 opacity-60" />
               </Button>
             )}
 
+            <Link
+              href="/design-system"
+              aria-label="Design System e Micro-interações"
+              title="Design System e Micro-interações"
+              className={buttonVariants({
+                variant: "ghost",
+                size: "icon",
+              })}
+            >
+              <Palette className="h-4 w-4 text-primary" />
+            </Link>
+
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="h-11 w-11"
               aria-label="Sair"
               onClick={signOut}
             >
@@ -153,44 +174,39 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col p-4 sm:p-6">
-        {householdsQuery.isLoading ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <span>Carregando suas famílias...</span>
-          </div>
-        ) : householdsQuery.error ? (
-          <Card className="mx-auto w-full max-w-md border-destructive/40">
-            <CardHeader>
-              <CardTitle className="text-destructive">
-                Erro ao carregar famílias
-              </CardTitle>
-              <CardDescription>
-                {householdsQuery.error instanceof Error
-                  ? householdsQuery.error.message
-                  : "Tente novamente em instantes."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-12 w-full"
-                onClick={() => householdsQuery.refetch()}
-              >
-                Tentar novamente
-              </Button>
-            </CardContent>
-          </Card>
-        ) : !activeHousehold ? (
-          <HouseholdOnboarding
-            token={accessToken!}
-            onSelectHousehold={handleSelectHousehold}
-          />
-        ) : (
-          <div className="space-y-4">
+        <SkeletonHandoff isLoading={householdsQuery.isLoading} rows={3}>
+          {householdsQuery.error ? (
+            <Card className="mx-auto w-full max-w-md border-destructive/40">
+              <CardHeader>
+                <CardTitle className="text-destructive">
+                  Erro ao carregar famílias
+                </CardTitle>
+                <CardDescription>
+                  {householdsQuery.error instanceof Error
+                    ? householdsQuery.error.message
+                    : "Tente novamente em instantes."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-12 w-full"
+                  onClick={() => householdsQuery.refetch()}
+                >
+                  Tentar novamente
+                </Button>
+              </CardContent>
+            </Card>
+          ) : !activeHousehold ? (
+            <HouseholdOnboarding
+              token={accessToken!}
+              onSelectHousehold={handleSelectHousehold}
+            />
+          ) : (
             <ListsDashboard token={accessToken!} familia={activeHousehold} />
-          </div>
-        )}
+          )}
+        </SkeletonHandoff>
       </main>
 
       {activeHousehold && accessToken && (

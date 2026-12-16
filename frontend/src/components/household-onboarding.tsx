@@ -96,7 +96,7 @@ export function HouseholdOnboarding({
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       <div className="space-y-1 text-center sm:text-left">
-        <h2 className="text-xl font-semibold tracking-tight">
+        <h2 className="font-heading text-2xl font-bold tracking-tight text-foreground">
           Conecte-se a uma família
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -108,10 +108,10 @@ export function HouseholdOnboarding({
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>
-            <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Home className="h-5 w-5" />
             </div>
-            <CardTitle className="text-lg">Criar nova família</CardTitle>
+            <CardTitle>Criar nova família</CardTitle>
             <CardDescription>
               Crie o espaço da sua casa e convide outras pessoas depois.
             </CardDescription>
@@ -127,10 +127,13 @@ export function HouseholdOnboarding({
                 disabled={createMutation.isPending}
               />
               {createError && (
-                <p className="text-xs text-destructive">{createError}</p>
+                <p className="text-xs font-semibold text-destructive">
+                  {createError}
+                </p>
               )}
               <Button
                 type="submit"
+                variant="cta"
                 className="min-h-12 w-full gap-2"
                 disabled={createMutation.isPending}
               >
@@ -147,10 +150,10 @@ export function HouseholdOnboarding({
 
         <Card>
           <CardHeader>
-            <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+            <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-xl bg-surface-elevated text-primary">
               <KeyRound className="h-5 w-5" />
             </div>
-            <CardTitle className="text-lg">Entrar com código</CardTitle>
+            <CardTitle>Entrar com código</CardTitle>
             <CardDescription>
               Recebeu um código de convite? Digite abaixo para participar.
             </CardDescription>
@@ -162,11 +165,13 @@ export function HouseholdOnboarding({
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                 maxLength={16}
-                className="min-h-12 font-mono text-base uppercase tracking-wider"
+                className="min-h-12 text-base font-bold uppercase tracking-wider tabular-nums"
                 disabled={joinMutation.isPending}
               />
               {joinError && (
-                <p className="text-xs text-destructive">{joinError}</p>
+                <p className="text-xs font-semibold text-destructive">
+                  {joinError}
+                </p>
               )}
               <Button
                 type="submit"

@@ -18,7 +18,6 @@ import { ApiError } from "@/lib/api-client";
 import { formatQuantity } from "@/lib/items-api";
 import {
   createList,
-  deleteList,
   duplicateList,
   fetchLastCompletedMissing,
   updateList,
@@ -141,7 +140,10 @@ export function CreateListDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="create-list-title" className="text-sm font-medium">
+            <label
+              htmlFor="create-list-title"
+              className="text-sm font-semibold"
+            >
               Título
             </label>
             <Input
@@ -160,7 +162,7 @@ export function CreateListDialog({
             <div className="flex items-center justify-between">
               <label
                 htmlFor="create-list-date"
-                className="text-sm font-medium"
+                className="text-sm font-semibold"
               >
                 Data prevista (opcional)
               </label>
@@ -168,7 +170,7 @@ export function CreateListDialog({
                 <button
                   type="button"
                   onClick={() => setDataPrevista("")}
-                  className="text-xs text-muted-foreground underline"
+                  className="text-xs font-semibold text-primary underline"
                 >
                   Limpar data
                 </button>
@@ -179,22 +181,22 @@ export function CreateListDialog({
               type="date"
               value={dataPrevista}
               onChange={(e) => setDataPrevista(e.target.value)}
-              className="min-h-12 text-base"
+              className="min-h-12 text-base tabular-nums"
               disabled={mutation.isPending}
             />
           </div>
 
           {missingItems.length > 0 && pastListTitle && (
-            <div className="space-y-2.5 rounded-lg border bg-muted/30 p-3">
+            <div className="space-y-2.5 rounded-xl border border-border/80 bg-card/45 p-3.5">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-medium leading-snug">
+                <p className="text-xs font-medium leading-snug text-foreground">
                   Gostaria de adicionar os itens faltantes da lista passada (
                   <strong>{pastListTitle}</strong>)?
                 </p>
                 <button
                   type="button"
                   onClick={toggleAllMissing}
-                  className="shrink-0 text-xs font-medium text-primary underline"
+                  className="shrink-0 text-xs font-bold text-primary underline"
                 >
                   {selectedMissingIds.length === missingItems.length
                     ? "Desmarcar todos"
@@ -202,7 +204,7 @@ export function CreateListDialog({
                 </button>
               </div>
 
-              <ul className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                 {missingItems.map((item) => {
                   const checked = !excludedMissingIds.has(item.id);
                   return (
@@ -210,23 +212,23 @@ export function CreateListDialog({
                       <button
                         type="button"
                         onClick={() => toggleMissingItem(item.id)}
-                        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent"
+                        className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-border/75 bg-surface-elevated px-3 py-2 text-left text-sm transition-colors hover:bg-card/55"
                       >
-                        <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex min-w-0 items-center gap-2.5">
                           <span
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                               checked
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-input bg-background"
+                                : "border-input bg-surface-elevated"
                             }`}
                           >
                             {checked && <Check className="h-3.5 w-3.5" />}
                           </span>
-                          <span className="truncate font-medium">
+                          <span className="truncate font-semibold text-foreground">
                             {item.produto_nome}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        <span className="shrink-0 text-sm font-bold text-primary tabular-nums">
                           {formatQuantity(item.quantidade, item.unidade_codigo)}
                         </span>
                       </button>
@@ -238,21 +240,24 @@ export function CreateListDialog({
           )}
 
           {errorMessage && (
-            <p className="text-xs text-destructive">{errorMessage}</p>
+            <p className="text-xs font-semibold text-destructive">
+              {errorMessage}
+            </p>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              className="min-h-11"
+              className="min-h-12"
               onClick={() => onOpenChange(false)}
             >
               Cancelar
             </Button>
             <Button
               type="submit"
-              className="min-h-11 gap-2"
+              variant="cta"
+              className="min-h-12 gap-2"
               disabled={mutation.isPending}
             >
               {mutation.isPending && (
@@ -326,7 +331,7 @@ export function EditListDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="edit-list-title" className="text-sm font-medium">
+            <label htmlFor="edit-list-title" className="text-sm font-semibold">
               Título
             </label>
             <Input
@@ -341,14 +346,14 @@ export function EditListDialog({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label htmlFor="edit-list-date" className="text-sm font-medium">
+              <label htmlFor="edit-list-date" className="text-sm font-semibold">
                 Data prevista (opcional)
               </label>
               {dataPrevista && (
                 <button
                   type="button"
                   onClick={() => setDataPrevista("")}
-                  className="text-xs text-muted-foreground underline"
+                  className="text-xs font-semibold text-primary underline"
                 >
                   Tornar contínua
                 </button>
@@ -359,27 +364,29 @@ export function EditListDialog({
               type="date"
               value={dataPrevista}
               onChange={(e) => setDataPrevista(e.target.value)}
-              className="min-h-12 text-base"
+              className="min-h-12 text-base tabular-nums"
               disabled={mutation.isPending}
             />
           </div>
 
           {errorMessage && (
-            <p className="text-xs text-destructive">{errorMessage}</p>
+            <p className="text-xs font-semibold text-destructive">
+              {errorMessage}
+            </p>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              className="min-h-11"
+              className="min-h-12"
               onClick={() => onOpenChange(false)}
             >
               Cancelar
             </Button>
             <Button
               type="submit"
-              className="min-h-11 gap-2"
+              className="min-h-12 gap-2"
               disabled={mutation.isPending}
             >
               {mutation.isPending && (
@@ -449,7 +456,7 @@ export function DuplicateListDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="dup-list-title" className="text-sm font-medium">
+            <label htmlFor="dup-list-title" className="text-sm font-semibold">
               Nome da nova lista
             </label>
             <Input
@@ -464,14 +471,14 @@ export function DuplicateListDialog({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label htmlFor="dup-list-date" className="text-sm font-medium">
+              <label htmlFor="dup-list-date" className="text-sm font-semibold">
                 Data prevista (opcional)
               </label>
               {dataPrevista && (
                 <button
                   type="button"
                   onClick={() => setDataPrevista("")}
-                  className="text-xs text-muted-foreground underline"
+                  className="text-xs font-semibold text-primary underline"
                 >
                   Limpar data
                 </button>
@@ -482,27 +489,29 @@ export function DuplicateListDialog({
               type="date"
               value={dataPrevista}
               onChange={(e) => setDataPrevista(e.target.value)}
-              className="min-h-12 text-base"
+              className="min-h-12 text-base tabular-nums"
               disabled={mutation.isPending}
             />
           </div>
 
           {errorMessage && (
-            <p className="text-xs text-destructive">{errorMessage}</p>
+            <p className="text-xs font-semibold text-destructive">
+              {errorMessage}
+            </p>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              className="min-h-11"
+              className="min-h-12"
               onClick={() => onOpenChange(false)}
             >
               Cancelar
             </Button>
             <Button
               type="submit"
-              className="min-h-11 gap-2"
+              className="min-h-12 gap-2"
               disabled={mutation.isPending}
             >
               {mutation.isPending && (
@@ -512,75 +521,6 @@ export function DuplicateListDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function DeleteListDialog({
-  open,
-  onOpenChange,
-  token,
-  familiaId,
-  lista,
-}: ListTargetDialogProps) {
-  const queryClient = useQueryClient();
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: () => deleteList(token, lista.id),
-    onSuccess: async () => {
-      setErrorMessage(null);
-      await queryClient.invalidateQueries({ queryKey: ["lists", familiaId] });
-      onOpenChange(false);
-    },
-    onError: (err) => {
-      setErrorMessage(
-        err instanceof ApiError
-          ? err.message
-          : "Não foi possível excluir o carrinho.",
-      );
-    },
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Excluir carrinho?</DialogTitle>
-          <DialogDescription>
-            Tem certeza que deseja excluir{" "}
-            <strong>&ldquo;{lista.titulo}&rdquo;</strong>? Esta ação remove
-            todos os itens da lista e não pode ser desfeita.
-          </DialogDescription>
-        </DialogHeader>
-
-        {errorMessage && (
-          <p className="text-xs text-destructive">{errorMessage}</p>
-        )}
-
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            className="min-h-11 gap-2"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate()}
-          >
-            {mutation.isPending && (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            )}
-            Excluir carrinho
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

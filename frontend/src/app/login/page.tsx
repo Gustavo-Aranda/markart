@@ -98,10 +98,12 @@ function LoginForm() {
     <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
             <ShoppingCart className="h-6 w-6" />
           </div>
-          <CardTitle className="text-2xl">Entrar no Markart</CardTitle>
+          <CardTitle className="font-heading text-2xl font-bold">
+            Entrar no Markart
+          </CardTitle>
           <CardDescription>
             Acesse as listas de compras compartilhadas da sua família sem precisar
             de senha.
@@ -110,21 +112,21 @@ function LoginForm() {
 
         <CardContent className="space-y-5">
           {!isConfigured && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+            <div className="rounded-xl border border-cta/45 bg-surface-elevated p-3 text-sm text-foreground">
               Configure <code>NEXT_PUBLIC_SUPABASE_URL</code> e{" "}
               <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> para habilitar o login.
             </div>
           )}
 
           {errorMessage && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm font-semibold text-destructive">
               {errorMessage}
             </div>
           )}
 
           {magicLinkSentTo ? (
-            <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-800 dark:text-emerald-300">
-              <p className="font-medium">Link de acesso enviado!</p>
+            <div className="space-y-3 rounded-xl border border-primary/35 bg-surface-elevated p-4 text-sm text-foreground">
+              <p className="font-bold text-primary">Link de acesso enviado!</p>
               <p>
                 Enviamos um Magic Link para <strong>{magicLinkSentTo}</strong>.
                 Abra o e-mail neste dispositivo para entrar automaticamente.
@@ -143,7 +145,7 @@ function LoginForm() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="email"
-                  className="text-sm font-medium text-foreground"
+                  className="text-sm font-semibold text-foreground"
                 >
                   E-mail
                 </label>
@@ -162,6 +164,7 @@ function LoginForm() {
 
               <Button
                 type="submit"
+                variant="cta"
                 className="min-h-12 w-full gap-2 text-base"
                 disabled={!isConfigured || submittingMagicLink || submittingGoogle}
               >
@@ -177,7 +180,7 @@ function LoginForm() {
 
           <div className="relative flex items-center py-1">
             <div className="flex-grow border-t border-border" />
-            <span className="mx-3 text-xs uppercase text-muted-foreground">
+            <span className="mx-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               ou
             </span>
             <div className="flex-grow border-t border-border" />

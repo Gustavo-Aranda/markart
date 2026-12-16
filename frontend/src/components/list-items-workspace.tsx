@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -13,7 +12,6 @@ import {
   Plus,
   ShoppingBasket,
   Smartphone,
-  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -22,6 +20,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { CompleteListDialog } from "@/components/complete-list-dialog";
 import { ItemDetailDialog } from "@/components/item-detail-dialog";
+import {
+  AnimatedIconSwap,
+  RubberBandRail,
+  SegmentedPillTabs,
+  SkeletonHandoff,
+  ToggleSquashButton,
+} from "@/components/motion";
+import { ShoppingItemRow } from "@/components/shopping-item-row";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -75,6 +81,7 @@ export function ListItemsWorkspace({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("aisle");
+  const [selectedAisleId, setSelectedAisleId] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<ItemLista | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [mergeToast, setMergeToast] = useState<MergeToastState | null>(null);
@@ -86,7 +93,6 @@ export function ListItemsWorkspace({
   const isReadOnly = lista.status === "concluida";
   const canCheckInMarket = isShopping && lista.sou_participante_compra;
 
-  // RNF05: mantém a tela ativa apenas para quem está participando da Ida ao Mercado
   const wakeLock = useWakeLock(canCheckInMarket);
 
   useEffect(() => {
@@ -235,7 +241,6 @@ export function ListItemsWorkspace({
     },
   });
 
-  // RF10 + RN07: check idempotente com atualização otimista
   const checkMutation = useMutation({
     mutationFn: ({ itemId, comprado }: { itemId: string; comprado: boolean }) =>
       checkListItem(token, itemId, comprado),
@@ -383,12 +388,45 @@ export function ListItemsWorkspace({
     return { pendingItems: pending, purchasedItems: purchased };
   }, [items]);
 
+  const availableAisles = useMemo(() => {
+    const map = new Map<
+      number,
+      { id: number; nome: string; ordem: number; count: number }
+    >();
+    for (const item of pendingItems) {
+      const existing = map.get(item.categoria_id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(item.categoria_id, {
+          id: item.categoria_id,
+          nome: item.categoria_nome,
+          ordem: item.categoria_ordem,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.ordem - b.ordem);
+  }, [pendingItems]);
+
+  const activeAisleFilter = useMemo(() => {
+    if (selectedAisleId === null) return null;
+    return availableAisles.some((a) => a.id === selectedAisleId)
+      ? selectedAisleId
+      : null;
+  }, [availableAisles, selectedAisleId]);
+
+  const visiblePendingItems = useMemo(() => {
+    if (activeAisleFilter === null) return pendingItems;
+    return pendingItems.filter((i) => i.categoria_id === activeAisleFilter);
+  }, [pendingItems, activeAisleFilter]);
+
   const groupedPendingByAisle = useMemo(() => {
     const map = new Map<
       number,
       { id: number; nome: string; ordem: number; items: ItemLista[] }
     >();
-    for (const item of pendingItems) {
+    for (const item of visiblePendingItems) {
       const group = map.get(item.categoria_id);
       if (group) {
         group.items.push(item);
@@ -402,12 +440,14 @@ export function ListItemsWorkspace({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.ordem - b.ordem);
-  }, [pendingItems]);
+  }, [visiblePendingItems]);
 
   const orderedPendingByInsertion = useMemo(
     () =>
-      [...pendingItems].sort((a, b) => a.ordem_insercao - b.ordem_insercao),
-    [pendingItems],
+      [...visiblePendingItems].sort(
+        (a, b) => a.ordem_insercao - b.ordem_insercao,
+      ),
+    [visiblePendingItems],
   );
 
   const suggestions = autocompleteQuery.data ?? [];
@@ -434,144 +474,19 @@ export function ListItemsWorkspace({
     }
   }
 
-  function renderItemRow(item: ItemLista, showCategoryBadge: boolean) {
-    const isTemp = item.id.startsWith("temp-");
-    const canTapRowToCheck = canCheckInMarket && !editInMarket && !isTemp;
-
-    return (
-      <div
-        key={item.id}
-        onClick={
-          canTapRowToCheck
-            ? () =>
-                checkMutation.mutate({
-                  itemId: item.id,
-                  comprado: !item.comprado,
-                })
-            : undefined
-        }
-        role={canTapRowToCheck ? "button" : undefined}
-        tabIndex={canTapRowToCheck ? 0 : undefined}
-        onKeyDown={
-          canTapRowToCheck
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  checkMutation.mutate({
-                    itemId: item.id,
-                    comprado: !item.comprado,
-                  });
-                }
-              }
-            : undefined
-        }
-        className={`flex items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2 transition-colors ${
-          canTapRowToCheck
-            ? "cursor-pointer select-none active:bg-accent/60"
-            : ""
-        }`}
-      >
-        {canCheckInMarket && (
-          <button
-            type="button"
-            disabled={isTemp}
-            aria-label={
-              item.comprado
-                ? `Desmarcar ${item.produto_nome}`
-                : `Marcar ${item.produto_nome} como comprado`
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              checkMutation.mutate({
-                itemId: item.id,
-                comprado: !item.comprado,
-              });
-            }}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span
-              className={`flex h-6 w-6 items-center justify-center rounded-md border-2 transition-colors ${
-                item.comprado
-                  ? "border-emerald-600 bg-emerald-600 text-white"
-                  : "border-muted-foreground/50 bg-background"
-              }`}
-            >
-              {item.comprado && <Check className="h-4 w-4 stroke-[3]" />}
-            </span>
-          </button>
-        )}
-
-        <div
-          className={`min-w-0 flex-1 py-1 ${
-            item.comprado ? "opacity-60 line-through" : ""
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium sm:text-base">
-              {item.produto_nome}
-            </span>
-            <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
-              {formatQuantity(item.quantidade, item.unidade_codigo)}
-            </span>
-            {showCategoryBadge && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {item.categoria_nome}
-              </span>
-            )}
-          </div>
-          {item.observacao && (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {item.observacao}
-            </p>
-          )}
-        </div>
-
-        {showEditControls && item.pode_editar && (
-          <div
-            className="flex shrink-0 items-center gap-1"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11"
-              disabled={isTemp}
-              aria-label={`Editar ${item.produto_nome}`}
-              onClick={() => setEditingItem(item)}
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 text-destructive hover:text-destructive"
-              disabled={isTemp || deleteMutation.isPending}
-              aria-label={`Remover ${item.produto_nome}`}
-              onClick={() => deleteMutation.mutate(item.id)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5 pb-28">
       {isShopping && (
-        <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/[0.04] p-3.5">
+        <div className="space-y-2.5 rounded-2xl border border-primary/30 bg-card/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="space-y-0.5">
-              <span className="font-semibold text-primary">
+              <span className="font-sans text-sm font-bold text-primary tabular-nums">
                 No carrinho: {purchasedItems.length} de {items.length} (
                 {progressPercent}%)
               </span>
               {participantNames && (
-                <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <Users className="h-3 w-3 shrink-0" />
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Users className="h-3.5 w-3.5 shrink-0 text-primary" />
                   <span>No mercado: {participantNames}</span>
                 </p>
               )}
@@ -580,30 +495,39 @@ export function ListItemsWorkspace({
             {canCheckInMarket ? (
               <div className="flex items-center gap-2">
                 {wakeLock.isActive && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                    <Smartphone className="h-3 w-3" />
+                  <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                    <AnimatedIconSwap stateKey="wakelock-on">
+                      <Smartphone className="h-3.5 w-3.5" />
+                    </AnimatedIconSwap>
                     Tela ativa
                   </span>
                 )}
 
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={editInMarket ? "default" : "outline"}
-                  className="min-h-8 px-2.5 text-xs"
+                <ToggleSquashButton
+                  active={editInMarket}
                   onClick={() => setEditInMarket((prev) => !prev)}
+                  className="px-3 text-xs"
                 >
-                  {editInMarket ? "Focar na compra" : "Editar itens"}
-                </Button>
+                  <AnimatedIconSwap
+                    stateKey={editInMarket ? "focus-mode" : "edit-mode"}
+                  >
+                    {editInMarket ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <Pencil className="h-4 w-4" />
+                    )}
+                  </AnimatedIconSwap>
+                  <span>{editInMarket ? "Focar na compra" : "Editar itens"}</span>
+                </ToggleSquashButton>
               </div>
             ) : (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] text-muted-foreground">
+              <span className="rounded-full bg-surface-elevated px-3 py-1 text-xs font-semibold text-muted-foreground">
                 Acompanhando de casa
               </span>
             )}
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-background">
             <div
               className="h-full bg-primary transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
@@ -611,7 +535,7 @@ export function ListItemsWorkspace({
           </div>
 
           {!canCheckInMarket && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Você ainda pode adicionar novos itens ou editar/remover os itens
               que você mesmo colocou.
             </p>
@@ -639,26 +563,27 @@ export function ListItemsWorkspace({
                   : "Adicionar item rápido (ex.: Leite, Arroz...)"
               }
               maxLength={120}
-              className="min-h-12 flex-1 text-base"
+              className="min-h-12 flex-1 bg-surface-elevated text-base shadow-2xs"
               aria-label="Adicionar item"
             />
             <Button
               type="submit"
-              className="min-h-12 min-w-12 gap-1.5 px-4"
+              variant="cta"
+              className="min-h-12 min-w-12 gap-1.5 px-4 text-base"
               disabled={!itemName.trim() || addMutation.isPending}
               aria-label="Confirmar adição"
             >
               {addMutation.isPending ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <Plus className="h-5 w-5" />
+                <Plus className="h-5 w-5 stroke-[2.5]" />
               )}
               <span className="hidden sm:inline">Adicionar</span>
             </Button>
           </form>
 
           {showSuggestions && (
-            <ul className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md">
+            <ul className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-border bg-surface-elevated p-1.5 shadow-lg">
               {suggestions.map((sug) => (
                 <li key={sug.id}>
                   <button
@@ -667,11 +592,16 @@ export function ListItemsWorkspace({
                       e.preventDefault();
                       handleSelectSuggestion(sug);
                     }}
-                    className="flex min-h-12 w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent"
+                    className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left transition-colors hover:bg-card/55"
                   >
-                    <span className="font-medium">{sug.nome}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {sug.categoria_padrao_nome} · {sug.unidade_padrao_codigo}
+                    <span className="font-sans text-base font-semibold text-foreground">
+                      {sug.nome}
+                    </span>
+                    <span className="font-sans text-xs font-bold uppercase tracking-wider text-primary">
+                      {sug.categoria_padrao_nome} ·{" "}
+                      <span className="normal-case">
+                        {sug.unidade_padrao_codigo}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -682,147 +612,236 @@ export function ListItemsWorkspace({
       )}
 
       {actionError && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+        <div className="rounded-xl border border-destructive/35 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
           {actionError}
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <span className="font-sans text-xs font-bold uppercase tracking-wider text-muted-foreground tabular-nums">
           {isShopping
             ? `${pendingItems.length} faltando`
             : `${items.length} ${items.length === 1 ? "item" : "itens"}`}
         </span>
 
-        <div className="inline-flex rounded-lg border bg-muted/40 p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={sortMode === "aisle" ? "default" : "ghost"}
-            className="min-h-9 gap-1.5 px-3 text-xs"
-            onClick={() => setSortMode("aisle")}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            Corredores
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={sortMode === "insertion" ? "default" : "ghost"}
-            className="min-h-9 gap-1.5 px-3 text-xs"
-            onClick={() => setSortMode("insertion")}
-          >
-            <ListOrdered className="h-3.5 w-3.5" />
-            Ordem de inserção
-          </Button>
-        </div>
+        <SegmentedPillTabs<SortMode>
+          layoutId={`list-sort-${lista.id}`}
+          value={sortMode}
+          onChange={setSortMode}
+          options={[
+            {
+              value: "aisle",
+              label: "Por Corredor",
+              icon: <LayoutGrid className="h-4 w-4" />,
+            },
+            {
+              value: "insertion",
+              label: "Inserção",
+              icon: <ListOrdered className="h-4 w-4" />,
+            },
+          ]}
+          className="w-full sm:w-auto"
+        />
       </div>
 
-      {itemsQuery.isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Carregando itens...</span>
-        </div>
-      ) : items.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <ShoppingBasket className="h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">Lista vazia</p>
-            <p className="text-xs text-muted-foreground">
-              {isReadOnly
-                ? "Esta compra foi concluída sem itens registrados."
-                : "Digite o primeiro produto acima para montar a lista."}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          {pendingItems.length === 0 && isShopping ? (
-            <Card className="border-emerald-500/40 bg-emerald-500/[0.04]">
-              <CardContent className="flex flex-col items-center gap-1.5 py-6 text-center">
-                <CheckCircle2 className="h-7 w-7 text-emerald-600" />
-                <p className="text-sm font-semibold">
-                  Todos os itens já estão no carrinho!
-                </p>
-                {canCheckInMarket && (
-                  <p className="text-xs text-muted-foreground">
-                    Toque em &ldquo;Finalizar compra&rdquo; abaixo para concluir.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ) : pendingItems.length > 0 ? (
-            <div className="space-y-5">
-              {isReadOnly && (
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  Não comprados ({pendingItems.length})
-                </h2>
-              )}
+      {availableAisles.length > 1 && (
+        <RubberBandRail ariaLabel="Filtro rápido por corredor">
+          <button
+            type="button"
+            onClick={() => setSelectedAisleId(null)}
+            className={`inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 font-sans text-xs font-bold uppercase tracking-wider transition-colors ${
+              activeAisleFilter === null
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-foreground hover:bg-card/80"
+            }`}
+          >
+            <span>Todos</span>
+            <span className="tabular-nums">({pendingItems.length})</span>
+          </button>
 
-              {sortMode === "aisle" ? (
-                <div className="space-y-5">
-                  {groupedPendingByAisle.map((group) => (
-                    <section key={group.id} className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          {group.nome}
-                        </h3>
-                        <span className="text-xs text-muted-foreground">
-                          {group.items.length}
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {group.items.map((item) => renderItemRow(item, false))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {orderedPendingByInsertion.map((item) =>
-                    renderItemRow(item, true),
-                  )}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {purchasedItems.length > 0 && (
-            <section className="space-y-2.5 border-t pt-4">
+          {availableAisles.map((aisle) => {
+            const isSelected = activeAisleFilter === aisle.id;
+            return (
               <button
+                key={aisle.id}
                 type="button"
-                onClick={() => setCartExpanded((prev) => !prev)}
-                className="flex min-h-12 w-full items-center justify-between rounded-lg px-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                onClick={() =>
+                  setSelectedAisleId(isSelected ? null : aisle.id)
+                }
+                className={`inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 font-sans text-xs font-bold uppercase tracking-wider transition-colors ${
+                  isSelected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-card/80"
+                }`}
               >
-                <span className="flex items-center gap-1.5">
-                  {cartExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  )}
-                  {isReadOnly
-                    ? `Comprados (${purchasedItems.length})`
-                    : `No Carrinho (${purchasedItems.length})`}
-                </span>
-                <span className="text-[11px] font-normal normal-case">
-                  {cartExpanded ? "Recolher" : "Mostrar"}
-                </span>
+                <span>{aisle.nome}</span>
+                <span className="tabular-nums">({aisle.count})</span>
               </button>
-
-              {cartExpanded && (
-                <div className="space-y-2">
-                  {purchasedItems.map((item) => renderItemRow(item, true))}
-                </div>
-              )}
-            </section>
-          )}
-        </div>
+            );
+          })}
+        </RubberBandRail>
       )}
 
+      <SkeletonHandoff isLoading={itemsQuery.isLoading} rows={4}>
+        {items.length === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
+              <ShoppingBasket className="h-9 w-9 text-primary" />
+              <p className="font-heading text-xl font-semibold text-foreground">
+                Lista vazia
+              </p>
+              <p className="font-sans text-sm text-muted-foreground">
+                {isReadOnly
+                  ? "Esta compra foi concluída sem itens registrados."
+                  : "Digite o primeiro produto acima para montar a lista."}
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {pendingItems.length === 0 && isShopping ? (
+              <Card className="border-primary/35">
+                <CardContent className="flex flex-col items-center gap-1.5 py-6 text-center">
+                  <CheckCircle2 className="h-8 w-8 text-primary" />
+                  <p className="font-heading text-xl font-semibold text-foreground">
+                    Todos os itens já estão no carrinho!
+                  </p>
+                  {canCheckInMarket && (
+                    <p className="text-sm text-muted-foreground">
+                      Toque em &ldquo;Finalizar compra&rdquo; abaixo para
+                      concluir.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            ) : visiblePendingItems.length > 0 ? (
+              <div className="space-y-5">
+                {isReadOnly && (
+                  <h2 className="font-sans text-xs font-bold uppercase tracking-wider text-destructive tabular-nums">
+                    Não comprados ({visiblePendingItems.length})
+                  </h2>
+                )}
+
+                {sortMode === "aisle" ? (
+                  <div className="space-y-5">
+                    {groupedPendingByAisle.map((group) => (
+                      <section key={group.id} className="space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <h3 className="font-sans text-xs font-bold uppercase tracking-wider text-primary">
+                            {group.nome}
+                          </h3>
+                          <span className="rounded-full bg-primary/12 px-2 py-0.5 font-sans text-xs font-bold text-primary tabular-nums">
+                            {group.items.length}
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {group.items.map((item) => (
+                            <ShoppingItemRow
+                              key={item.id}
+                              item={item}
+                              showCategoryBadge={false}
+                              canCheckInMarket={canCheckInMarket}
+                              showEditControls={showEditControls}
+                              editInMarket={editInMarket}
+                              deleteDisabled={deleteMutation.isPending}
+                              onToggleCheck={(next) =>
+                                checkMutation.mutate({
+                                  itemId: item.id,
+                                  comprado: next,
+                                })
+                              }
+                              onEdit={() => setEditingItem(item)}
+                              onDelete={() => deleteMutation.mutate(item.id)}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {orderedPendingByInsertion.map((item) => (
+                      <ShoppingItemRow
+                        key={item.id}
+                        item={item}
+                        showCategoryBadge
+                        canCheckInMarket={canCheckInMarket}
+                        showEditControls={showEditControls}
+                        editInMarket={editInMarket}
+                        deleteDisabled={deleteMutation.isPending}
+                        onToggleCheck={(next) =>
+                          checkMutation.mutate({
+                            itemId: item.id,
+                            comprado: next,
+                          })
+                        }
+                        onEdit={() => setEditingItem(item)}
+                        onDelete={() => deleteMutation.mutate(item.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {purchasedItems.length > 0 && (
+              <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-3.5">
+                <ToggleSquashButton
+                  onClick={() => setCartExpanded((prev) => !prev)}
+                  className="w-full justify-between border-transparent bg-background/55 px-3.5 hover:bg-background/80"
+                >
+                  <span className="flex items-center gap-2 font-sans text-xs font-bold uppercase tracking-wider text-foreground tabular-nums">
+                    <AnimatedIconSwap
+                      stateKey={cartExpanded ? "expanded" : "collapsed"}
+                    >
+                      {cartExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-primary" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-primary" />
+                      )}
+                    </AnimatedIconSwap>
+                    {isReadOnly
+                      ? `Comprados (${purchasedItems.length})`
+                      : `No Carrinho (${purchasedItems.length})`}
+                  </span>
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    {cartExpanded ? "Recolher" : "Mostrar"}
+                  </span>
+                </ToggleSquashButton>
+
+                {cartExpanded && (
+                  <div className="space-y-2">
+                    {purchasedItems.map((item) => (
+                      <ShoppingItemRow
+                        key={item.id}
+                        item={item}
+                        showCategoryBadge
+                        canCheckInMarket={canCheckInMarket}
+                        showEditControls={showEditControls}
+                        editInMarket={editInMarket}
+                        deleteDisabled={deleteMutation.isPending}
+                        onToggleCheck={(next) =>
+                          checkMutation.mutate({
+                            itemId: item.id,
+                            comprado: next,
+                          })
+                        }
+                        onEdit={() => setEditingItem(item)}
+                        onDelete={() => deleteMutation.mutate(item.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </SkeletonHandoff>
+
       {canCheckInMarket && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 p-3 backdrop-blur">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-            <div className="hidden text-xs text-muted-foreground sm:block">
+            <div className="hidden text-xs font-semibold text-muted-foreground tabular-nums sm:block">
               {pendingItems.length === 0
                 ? "Nenhum item pendente"
                 : `${pendingItems.length} ${
@@ -833,6 +852,7 @@ export function ListItemsWorkspace({
             </div>
             <Button
               type="button"
+              variant="cta"
               className="min-h-12 w-full gap-2 text-base sm:w-auto sm:min-w-56"
               disabled={directCompleteMutation.isPending}
               onClick={handleFinishClick}
@@ -879,12 +899,12 @@ export function ListItemsWorkspace({
             canCheckInMarket ? "bottom-20" : "bottom-4"
           }`}
         >
-          <div className="flex flex-col gap-2 rounded-xl border bg-background p-3.5 shadow-lg sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface-elevated p-4 shadow-lg sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xs sm:text-sm">
+              <p className="text-sm text-foreground">
                 <strong>{mergeToast.item.produto_nome}</strong> já estava na
                 lista (somado para{" "}
-                <strong>
+                <strong className="text-primary tabular-nums">
                   {formatQuantity(
                     mergeToast.item.quantidade,
                     mergeToast.item.unidade_codigo,
@@ -895,21 +915,21 @@ export function ListItemsWorkspace({
               <button
                 type="button"
                 onClick={() => setMergeToast(null)}
-                className="text-muted-foreground hover:text-foreground sm:hidden"
+                className="flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground sm:hidden"
                 aria-label="Fechar aviso"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-2">
               {mergeToast.item.pode_editar && (
                 <>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="min-h-10 text-xs"
+                    className="min-h-12 text-xs"
                     disabled={
                       undoMergeMutation.isPending ||
                       keepSeparateMutation.isPending
@@ -922,7 +942,7 @@ export function ListItemsWorkspace({
                     type="button"
                     size="sm"
                     variant="secondary"
-                    className="min-h-10 text-xs"
+                    className="min-h-12 text-xs"
                     disabled={
                       undoMergeMutation.isPending ||
                       keepSeparateMutation.isPending
@@ -936,7 +956,7 @@ export function ListItemsWorkspace({
               <button
                 type="button"
                 onClick={() => setMergeToast(null)}
-                className="hidden text-muted-foreground hover:text-foreground sm:inline-flex"
+                className="hidden h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground sm:inline-flex"
                 aria-label="Fechar aviso"
               >
                 <X className="h-4 w-4" />
