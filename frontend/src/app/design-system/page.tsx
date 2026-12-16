@@ -795,8 +795,8 @@ export default function DesignSystemShowcasePage() {
 
                 <SkeletonHandoff
                   isLoading={simulatingLoad}
-                  skeletonRows={2}
-                  skeletonRowClassName="min-h-14"
+                  rows={2}
+                  rowClassName="min-h-14"
                 >
                   <div className="space-y-2">
                     <div className="flex min-h-14 items-center justify-between rounded-2xl border border-border/80 bg-surface-elevated px-3.5 py-2">

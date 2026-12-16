@@ -213,8 +213,8 @@ export function HouseholdManagerDialog({
             </h3>
             <SkeletonHandoff
               isLoading={membersQuery.isLoading}
-              skeletonRows={2}
-              skeletonRowClassName="min-h-12"
+              rows={2}
+              rowClassName="min-h-12"
             >
               <ul className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background/65">
                 {membersQuery.data?.map((membro) => (

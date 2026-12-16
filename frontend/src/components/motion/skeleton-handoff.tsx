@@ -43,6 +43,7 @@ interface SkeletonHandoffProps {
   isLoading: boolean;
   skeleton?: ReactNode;
   rows?: number;
+  rowClassName?: string;
   children: ReactNode;
   className?: string;
 }
@@ -54,6 +55,7 @@ export function SkeletonHandoff({
   isLoading,
   skeleton,
   rows = 3,
+  rowClassName,
   children,
   className,
 }: SkeletonHandoffProps) {
@@ -68,7 +70,9 @@ export function SkeletonHandoff({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
           >
-            {skeleton ?? <MarkartSkeleton rows={rows} />}
+            {skeleton ?? (
+              <MarkartSkeleton rows={rows} rowClassName={rowClassName} />
+            )}
           </motion.div>
         ) : (
           <motion.div
