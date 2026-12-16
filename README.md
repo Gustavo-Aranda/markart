@@ -13,9 +13,9 @@ Qualquer membro da família pode criar "carrinhos" (com ou sem data prevista), a
 - CRUD e duplicação de carrinhos (exclusão permitida apenas ao criador)
 - Adição rápida de itens com autocompletar baseado no histórico da família
 - Soma automática de itens duplicados, com opção de desfazer ou manter separado
-- Detalhamento de itens (quantidade, unidade, categoria, observação)
+- Detalhamento e remoção de itens (restritos ao criador da lista ou a quem adicionou o respectivo item)
 - Agrupamento por corredor ou ordem de inserção
-- Modo **"Ida ao Mercado"** com tela sempre ativa (Screen Wake Lock API), check otimista e seção recolhível **"No Carrinho"**
+- Modo **"Ida ao Mercado"** em equipe (*"Alguém mais vai com você?"*), com checklist e finalização exclusivos para quem está na compra, tela sempre ativa (Screen Wake Lock API) e seção recolhível **"No Carrinho"**
 - Finalização de compra com transferência de itens faltantes (para lista aberta ou nova lista) ou reaproveitamento ao criar o próximo carrinho
 
 ## Stack

@@ -291,7 +291,26 @@ async def test_items_fast_add_rn05_merge_autocomplete_and_edit(
             assert r3.json()["acao_aplicada"] == "criado"
             second_item_id = r3.json()["item"]["id"]
 
-            # 4. Detalhamento opcional (RF07) atualiza catálogo familiar para RF08
+            # 4. Bruno NÃO é criador da lista e NÃO adicionou item_id -> 403 ao editar/excluir
+            bruno_patch_forbidden = await client.patch(
+                f"/api/items/{item_id}",
+                json={"observacao": "Tentativa Bruno"},
+            )
+            assert bruno_patch_forbidden.status_code == 403
+
+            bruno_del_forbidden = await client.delete(f"/api/items/{item_id}")
+            assert bruno_del_forbidden.status_code == 403
+
+            # Mas Bruno PODE editar o item que ele mesmo adicionou (second_item_id)
+            bruno_patch_own = await client.patch(
+                f"/api/items/{second_item_id}",
+                json={"observacao": "Adicionado pelo Bruno"},
+            )
+            assert bruno_patch_own.status_code == 200
+            assert bruno_patch_own.json()["pode_editar"] is True
+
+            # 5. Ana (criadora da lista) pode editar qualquer item (RF07)
+            active_user["current"] = ana
             patched = await client.patch(
                 f"/api/items/{item_id}",
                 json={
@@ -305,7 +324,7 @@ async def test_items_fast_add_rn05_merge_autocomplete_and_edit(
             assert patched.json()["unidade_codigo"] == "L"
             assert patched.json()["observacao"] == "Desnatado"
 
-            # 5. Autocompletar inteligente (RF08) retorna padrão aprendido
+            # 6. Autocompletar inteligente (RF08) retorna padrão aprendido
             auto = await client.get(
                 f"/api/households/{familia.id}/products/autocomplete?q=lei"
             )
@@ -316,12 +335,12 @@ async def test_items_fast_add_rn05_merge_autocomplete_and_edit(
             assert suggestions[0]["categoria_padrao_id"] == 3
             assert suggestions[0]["unidade_padrao_codigo"] == "L"
 
-            # 6. Estranho não pode ver nem alterar itens (RNF07)
+            # 7. Estranho não pode ver nem alterar itens (RNF07)
             active_user["current"] = estranho
             forbidden = await client.get(f"/api/lists/{lista.id}/items")
             assert forbidden.status_code == 403
 
-            # 7. Qualquer membro da família pode excluir item (RN02)
+            # 8. Bruno pode excluir o próprio item; Ana (criadora) também poderia
             active_user["current"] = bruno
             deleted = await client.delete(f"/api/items/{second_item_id}")
             assert deleted.status_code == 204

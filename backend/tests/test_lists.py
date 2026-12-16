@@ -144,6 +144,9 @@ class InMemoryListsStore:
                 self.itens[clone.id] = clone
             return nova, len(source_items)
 
+        async def list_participantes_by_lista_ids(_db, lista_ids):
+            return {}
+
         monkeypatch.setattr(households_repo, "get_familia_by_id", get_familia_by_id)
         monkeypatch.setattr(households_repo, "is_member", is_member)
         monkeypatch.setattr(lists_repo, "list_categorias", list_categorias)
@@ -158,6 +161,11 @@ class InMemoryListsStore:
         monkeypatch.setattr(lists_repo, "save_lista", save_lista)
         monkeypatch.setattr(lists_repo, "delete_lista", delete_lista)
         monkeypatch.setattr(lists_repo, "duplicate_lista", duplicate_lista)
+        monkeypatch.setattr(
+            lists_repo,
+            "list_participantes_by_lista_ids",
+            list_participantes_by_lista_ids,
+        )
 
 
 @pytest.mark.asyncio

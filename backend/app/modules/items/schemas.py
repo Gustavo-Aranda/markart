@@ -82,6 +82,7 @@ class ItemResponse(BaseModel):
     comprado: bool
     ordem_insercao: int
     adicionado_por: UUID | None = None
+    pode_editar: bool = True
     comprado_por: UUID | None = None
     comprado_em: datetime | None = None
     criado_em: datetime

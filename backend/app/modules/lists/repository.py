@@ -11,7 +11,7 @@ from app.modules.items.models import (
     ProdutoFamilia,
     UnidadeMedida,
 )
-from app.modules.lists.models import ListaCompras, StatusLista
+from app.modules.lists.models import ListaCompras, ParticipanteCompra, StatusLista
 
 
 async def list_categorias(db: AsyncSession) -> list[Categoria]:
@@ -186,6 +186,87 @@ async def duplicate_lista(
     await db.commit()
     await db.refresh(nova_lista)
     return nova_lista, len(source_items)
+
+
+async def is_shopping_participant(
+    db: AsyncSession, lista_id: UUID, usuario_id: UUID
+) -> bool:
+    row = await db.get(ParticipanteCompra, (lista_id, usuario_id))
+    return row is not None
+
+
+async def list_participantes_by_lista_ids(
+    db: AsyncSession, lista_ids: list[UUID]
+) -> dict[UUID, list[tuple[ParticipanteCompra, str]]]:
+    if not lista_ids:
+        return {}
+
+    stmt = (
+        select(
+            ParticipanteCompra,
+            func.coalesce(Perfil.nome_exibicao, "Membro"),
+        )
+        .outerjoin(Perfil, Perfil.id == ParticipanteCompra.usuario_id)
+        .where(ParticipanteCompra.lista_id.in_(lista_ids))
+        .order_by(
+            ParticipanteCompra.iniciou_compra.desc(),
+            ParticipanteCompra.criado_em.asc(),
+        )
+    )
+    rows = (await db.execute(stmt)).all()
+    grouped: dict[UUID, list[tuple[ParticipanteCompra, str]]] = {}
+    for participante, nome in rows:
+        grouped.setdefault(participante.lista_id, []).append(
+            (participante, str(nome))
+        )
+    return grouped
+
+
+async def filter_valid_family_member_ids(
+    db: AsyncSession, familia_id: UUID, user_ids: list[UUID]
+) -> set[UUID]:
+    if not user_ids:
+        return set()
+
+    stmt = select(MembroFamilia.usuario_id).where(
+        and_(
+            MembroFamilia.familia_id == familia_id,
+            MembroFamilia.usuario_id.in_(user_ids),
+        )
+    )
+    return set((await db.execute(stmt)).scalars().all())
+
+
+async def start_lista_with_participants(
+    db: AsyncSession,
+    *,
+    lista: ListaCompras,
+    started_at: datetime,
+    starter_id: UUID,
+    companion_ids: list[UUID],
+) -> None:
+    lista.status = StatusLista.EM_ANDAMENTO
+    if lista.iniciada_em is None:
+        lista.iniciada_em = started_at
+
+    db.add(
+        ParticipanteCompra(
+            lista_id=lista.id,
+            usuario_id=starter_id,
+            iniciou_compra=True,
+        )
+    )
+    for comp_id in companion_ids:
+        db.add(
+            ParticipanteCompra(
+                lista_id=lista.id,
+                usuario_id=comp_id,
+                iniciou_compra=False,
+            )
+        )
+
+    await db.commit()
+    await db.refresh(lista)
 
 
 async def get_last_completed_with_missing_items(

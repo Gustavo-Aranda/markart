@@ -16,6 +16,12 @@ export interface UnidadeMedida {
   permite_decimal: boolean;
 }
 
+export interface ParticipanteCompra {
+  usuario_id: string;
+  nome_exibicao: string;
+  iniciou_compra: boolean;
+}
+
 export interface ListaCompras {
   id: string;
   familia_id: string;
@@ -28,6 +34,8 @@ export interface ListaCompras {
   lista_origem_id: string | null;
   total_itens: number;
   itens_comprados: number;
+  participantes_compra: ParticipanteCompra[];
+  sou_participante_compra: boolean;
   iniciada_em: string | null;
   concluida_em: string | null;
   criado_em: string;
@@ -139,10 +147,15 @@ export function duplicateList(
   });
 }
 
-export function startListShopping(token: string, listaId: string) {
+export function startListShopping(
+  token: string,
+  listaId: string,
+  acompanhantesIds: string[] = [],
+) {
   return apiFetch<ListaCompras>(`/lists/${listaId}/start`, {
     method: "POST",
     token,
+    body: JSON.stringify({ acompanhantes_ids: acompanhantesIds }),
   });
 }
 

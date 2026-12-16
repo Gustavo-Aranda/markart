@@ -2,7 +2,17 @@ import enum
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, desc, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    Index,
+    String,
+    desc,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -74,4 +84,30 @@ class ListaCompras(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+
+class ParticipanteCompra(Base):
+    """Membros participantes da Ida ao Mercado de uma lista (3FN)."""
+
+    __tablename__ = "participantes_compra"
+    __table_args__ = (
+        Index("idx_participantes_compra_usuario_id", "usuario_id", "lista_id"),
+    )
+
+    lista_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("listas_compras.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    usuario_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("perfis.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    iniciou_compra: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

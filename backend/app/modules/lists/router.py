@@ -15,6 +15,7 @@ from app.modules.lists.schemas import (
     ListaCreate,
     ListaDuplicateRequest,
     ListaResponse,
+    ListaStartRequest,
     ListaUpdate,
     UltimaConcluidaFaltantesResponse,
     UnidadeMedidaResponse,
@@ -137,11 +138,14 @@ async def duplicate_list(
 @router.post("/lists/{lista_id}/start", response_model=ListaResponse)
 async def start_list_shopping(
     lista_id: UUID,
+    payload: ListaStartRequest = ListaStartRequest(),
     current_user: Perfil = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ListaResponse:
-    """Ativa o modo 'Ida ao Mercado', mudando status para em_andamento (RF05)."""
-    return await service.start_list_shopping(db, lista_id, current_user.id)
+    """Ativa o modo 'Ida ao Mercado' definindo os participantes da compra (RF05)."""
+    return await service.start_list_shopping(
+        db, lista_id, current_user.id, payload
+    )
 
 
 @router.post(

@@ -22,6 +22,7 @@ export interface ItemLista {
   comprado: boolean;
   ordem_insercao: number;
   adicionado_por: string | null;
+  pode_editar: boolean;
   comprado_por: string | null;
   comprado_em: string | null;
   criado_em: string;

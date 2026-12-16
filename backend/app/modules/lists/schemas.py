@@ -67,6 +67,16 @@ class ListaDuplicateRequest(BaseModel):
         return _clean_title(value)
 
 
+class ParticipanteCompraResponse(BaseModel):
+    usuario_id: UUID
+    nome_exibicao: str
+    iniciou_compra: bool
+
+
+class ListaStartRequest(BaseModel):
+    acompanhantes_ids: list[UUID] = Field(default_factory=list)
+
+
 class ListaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -81,6 +91,10 @@ class ListaResponse(BaseModel):
     lista_origem_id: UUID | None = None
     total_itens: int = 0
     itens_comprados: int = 0
+    participantes_compra: list[ParticipanteCompraResponse] = Field(
+        default_factory=list
+    )
+    sou_participante_compra: bool = False
     iniciada_em: datetime | None = None
     concluida_em: datetime | None = None
     criado_em: datetime

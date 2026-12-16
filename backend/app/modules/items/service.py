@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
     AppError,
+    ForbiddenError,
     NotFoundError,
     ValidationDomainError,
 )
@@ -19,12 +20,24 @@ from app.modules.items.schemas import (
     ItemUpdate,
     ProdutoSugestaoResponse,
 )
-from app.modules.lists.models import StatusLista
+from app.modules.lists import repository as lists_repo
+from app.modules.lists.models import ListaCompras, StatusLista
 from app.modules.lists.service import require_list_access
 
 
+def _can_edit_item(
+    *, item: ItemLista, lista: ListaCompras, usuario_id: UUID
+) -> bool:
+    return usuario_id == lista.criado_por or item.adicionado_por == usuario_id
+
+
 def _to_item_response(
-    item: ItemLista, produto: ProdutoFamilia, categoria: Categoria
+    item: ItemLista,
+    produto: ProdutoFamilia,
+    categoria: Categoria,
+    *,
+    usuario_id: UUID,
+    lista: ListaCompras,
 ) -> ItemResponse:
     return ItemResponse(
         id=item.id,
@@ -40,6 +53,7 @@ def _to_item_response(
         comprado=item.comprado,
         ordem_insercao=item.ordem_insercao,
         adicionado_por=item.adicionado_por,
+        pode_editar=_can_edit_item(item=item, lista=lista, usuario_id=usuario_id),
         comprado_por=item.comprado_por,
         comprado_em=item.comprado_em,
         criado_em=item.criado_em,
@@ -67,10 +81,12 @@ async def _validate_category_and_unit(
 async def list_items(
     db: AsyncSession, lista_id: UUID, usuario_id: UUID
 ) -> list[ItemResponse]:
-    await require_list_access(db, lista_id, usuario_id)
+    lista = await require_list_access(db, lista_id, usuario_id)
     rows = await repository.list_items_by_lista(db, lista_id)
     return [
-        _to_item_response(item, produto, categoria)
+        _to_item_response(
+            item, produto, categoria, usuario_id=usuario_id, lista=lista
+        )
         for item, produto, categoria in rows
     ]
 
@@ -143,7 +159,13 @@ async def add_item(
                 acao_aplicada="somado",
                 quantidade_anterior=qtd_anterior,
                 quantidade_adicionada=float(payload.quantidade),
-                item=_to_item_response(existing, produto, cat_obj),
+                item=_to_item_response(
+                    existing,
+                    produto,
+                    cat_obj,
+                    usuario_id=usuario_id,
+                    lista=lista,
+                ),
             )
 
     target_category_id = payload.categoria_id or produto.categoria_padrao_id
@@ -166,7 +188,9 @@ async def add_item(
         acao_aplicada="criado",
         quantidade_anterior=None,
         quantidade_adicionada=float(payload.quantidade),
-        item=_to_item_response(new_item, produto, cat_obj),
+        item=_to_item_response(
+            new_item, produto, cat_obj, usuario_id=usuario_id, lista=lista
+        ),
     )
 
 
@@ -185,6 +209,10 @@ async def update_item(
         raise AppError(
             "Listas concluídas são somente leitura.",
             code="list_completed_readonly",
+        )
+    if not _can_edit_item(item=item, lista=lista, usuario_id=usuario_id):
+        raise ForbiddenError(
+            "Apenas quem criou a lista ou quem adicionou este item pode editá-lo."
         )
 
     await _validate_category_and_unit(
@@ -237,7 +265,9 @@ async def update_item(
     if details is None:
         raise NotFoundError("Item não encontrado após atualização.")
     item_obj, prod_obj, cat_obj = details
-    return _to_item_response(item_obj, prod_obj, cat_obj)
+    return _to_item_response(
+        item_obj, prod_obj, cat_obj, usuario_id=usuario_id, lista=lista
+    )
 
 
 async def delete_item(
@@ -254,6 +284,10 @@ async def delete_item(
         raise AppError(
             "Listas concluídas são somente leitura.",
             code="list_completed_readonly",
+        )
+    if not _can_edit_item(item=item, lista=lista, usuario_id=usuario_id):
+        raise ForbiddenError(
+            "Apenas quem criou a lista ou quem adicionou este item pode removê-lo."
         )
 
     await repository.delete_item(db, item)
@@ -280,6 +314,10 @@ async def check_item(
             "Inicie o modo 'Ida ao Mercado' antes de marcar itens como comprados.",
             code="list_not_in_progress",
         )
+    if not await lists_repo.is_shopping_participant(db, lista.id, usuario_id):
+        raise ForbiddenError(
+            "Apenas quem iniciou a Ida ao Mercado ou foi selecionado para comprar junto pode marcar itens."
+        )
 
     # RN07: endpoint idempotente com estado explícito (preserva primeiro comprador se já true)
     if payload.comprado:
@@ -302,6 +340,14 @@ async def check_item(
         if details is None:
             raise NotFoundError("Item não encontrado.")
         item_obj, prod_obj, cat_fallback = details
-        return _to_item_response(item_obj, prod_obj, cat_fallback)
+        return _to_item_response(
+            item_obj,
+            prod_obj,
+            cat_fallback,
+            usuario_id=usuario_id,
+            lista=lista,
+        )
 
-    return _to_item_response(item, produto, cat_obj)
+    return _to_item_response(
+        item, produto, cat_obj, usuario_id=usuario_id, lista=lista
+    )

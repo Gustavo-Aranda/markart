@@ -13,7 +13,7 @@ from app.modules.households.models import Perfil
 from app.modules.households.service import require_membership
 from app.modules.items.schemas import ItemResponse
 from app.modules.lists import repository
-from app.modules.lists.models import ListaCompras, StatusLista
+from app.modules.lists.models import ListaCompras, ParticipanteCompra, StatusLista
 from app.modules.lists.schemas import (
     CategoriaResponse,
     ListaCompleteRequest,
@@ -21,7 +21,9 @@ from app.modules.lists.schemas import (
     ListaCreate,
     ListaDuplicateRequest,
     ListaResponse,
+    ListaStartRequest,
     ListaUpdate,
+    ParticipanteCompraResponse,
     UltimaConcluidaFaltantesResponse,
     UnidadeMedidaResponse,
 )
@@ -34,7 +36,17 @@ def _to_lista_response(
     criado_por_nome: str,
     total_itens: int,
     itens_comprados: int,
+    participantes_rows: list[tuple[ParticipanteCompra, str]] | None = None,
 ) -> ListaResponse:
+    participantes = [
+        ParticipanteCompraResponse(
+            usuario_id=p.usuario_id,
+            nome_exibicao=nome,
+            iniciou_compra=p.iniciou_compra,
+        )
+        for p, nome in (participantes_rows or [])
+    ]
+    sou_participante = any(p.usuario_id == usuario_id for p in participantes)
     return ListaResponse(
         id=lista.id,
         familia_id=lista.familia_id,
@@ -47,6 +59,8 @@ def _to_lista_response(
         lista_origem_id=lista.lista_origem_id,
         total_itens=total_itens,
         itens_comprados=itens_comprados,
+        participantes_compra=participantes,
+        sou_participante_compra=sou_participante,
         iniciada_em=lista.iniciada_em,
         concluida_em=lista.concluida_em,
         criado_em=lista.criado_em,
@@ -89,6 +103,10 @@ async def list_household_lists(
     rows = await repository.list_listas_by_familia(
         db, familia_id, status_filter=status_filter
     )
+    lista_ids = [row[0].id for row in rows]
+    participantes_map = await repository.list_participantes_by_lista_ids(
+        db, lista_ids
+    )
     return [
         _to_lista_response(
             lista,
@@ -96,6 +114,7 @@ async def list_household_lists(
             criado_por_nome=criado_por_nome,
             total_itens=total_itens,
             itens_comprados=itens_comprados,
+            participantes_rows=participantes_map.get(lista.id, []),
         )
         for lista, criado_por_nome, total_itens, itens_comprados in rows
     ]
@@ -110,12 +129,16 @@ async def get_list_detail(
         raise NotFoundError("Lista de compras não encontrada.")
 
     lista, criado_por_nome, total_itens, itens_comprados = row
+    participantes_map = await repository.list_participantes_by_lista_ids(
+        db, [lista.id]
+    )
     return _to_lista_response(
         lista,
         usuario_id=usuario_id,
         criado_por_nome=criado_por_nome,
         total_itens=total_itens,
         itens_comprados=itens_comprados,
+        participantes_rows=participantes_map.get(lista.id, []),
     )
 
 
@@ -254,6 +277,10 @@ async def get_last_completed_missing(
             comprado=item.comprado,
             ordem_insercao=item.ordem_insercao,
             adicionado_por=item.adicionado_por,
+            pode_editar=(
+                usuario_id == last_lista.criado_por
+                or item.adicionado_por == usuario_id
+            ),
             comprado_por=item.comprado_por,
             comprado_em=item.comprado_em,
             criado_em=item.criado_em,
@@ -273,6 +300,7 @@ async def start_list_shopping(
     db: AsyncSession,
     lista_id: UUID,
     usuario_id: UUID,
+    payload: ListaStartRequest | None = None,
 ) -> ListaResponse:
     lista = await require_list_access(db, lista_id, usuario_id)
     if lista.status == StatusLista.CONCLUIDA:
@@ -281,11 +309,27 @@ async def start_list_shopping(
             code="list_completed_readonly",
         )
 
-    if lista.status != StatusLista.EM_ANDAMENTO:
-        lista.status = StatusLista.EM_ANDAMENTO
-        if lista.iniciada_em is None:
-            lista.iniciada_em = datetime.now(UTC)
-        await repository.save_lista(db, lista)
+    if lista.status == StatusLista.ATIVA:
+        raw_companions = payload.acompanhantes_ids if payload else []
+        companion_ids = [
+            uid for uid in dict.fromkeys(raw_companions) if uid != usuario_id
+        ]
+        if companion_ids:
+            valid_ids = await repository.filter_valid_family_member_ids(
+                db, lista.familia_id, companion_ids
+            )
+            if len(valid_ids) != len(companion_ids):
+                raise ValidationDomainError(
+                    "Um ou mais acompanhantes selecionados não pertencem a esta família."
+                )
+
+        await repository.start_lista_with_participants(
+            db,
+            lista=lista,
+            started_at=datetime.now(UTC),
+            starter_id=usuario_id,
+            companion_ids=companion_ids,
+        )
 
     return await get_list_detail(db, lista.id, usuario_id)
 
@@ -301,6 +345,18 @@ async def complete_list_shopping(
         raise AppError(
             "Esta lista já foi concluída.",
             code="list_already_completed",
+        )
+    if lista.status != StatusLista.EM_ANDAMENTO:
+        raise AppError(
+            "Inicie o modo 'Ida ao Mercado' antes de finalizar a compra.",
+            code="list_not_in_progress",
+        )
+
+    if not await repository.is_shopping_participant(
+        db, lista.id, current_user.id
+    ):
+        raise ForbiddenError(
+            "Apenas quem está na Ida ao Mercado pode finalizar a compra."
         )
 
     destino_lista: ListaCompras | None = None

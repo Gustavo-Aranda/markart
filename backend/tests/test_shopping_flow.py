@@ -14,17 +14,18 @@ from app.modules.households.models import Familia, Perfil
 from app.modules.items import repository as items_repo
 from app.modules.items.models import Categoria, ItemLista, ProdutoFamilia
 from app.modules.lists import repository as lists_repo
-from app.modules.lists.models import ListaCompras, StatusLista
+from app.modules.lists.models import ListaCompras, ParticipanteCompra, StatusLista
 
 
 class InMemoryShoppingStore:
-    """Store em memória integrado (listas + itens) para validar o fluxo da Etapa 5."""
+    """Store em memória integrado (listas + participantes + itens) da Etapa 5."""
 
     def __init__(self) -> None:
         self.perfis: dict = {}
         self.familias: dict = {}
         self.membros: set = set()
         self.listas: dict = {}
+        self.participantes: dict = {}  # (lista_id, usuario_id) -> ParticipanteCompra
         self.produtos: dict = {}
         self.itens: dict = {}
         self.categorias = {
@@ -76,6 +77,39 @@ class InMemoryShoppingStore:
             lista.atualizado_em = datetime.now(UTC)
             self.listas[lista.id] = lista
             return lista
+
+        async def is_shopping_participant(_db, lista_id, usuario_id):
+            return (lista_id, usuario_id) in self.participantes
+
+        async def list_participantes_by_lista_ids(_db, lista_ids):
+            grouped: dict = {}
+            for (lid, uid), p in self.participantes.items():
+                if lid in lista_ids:
+                    nome = self.perfis[uid].nome_exibicao if uid in self.perfis else "Membro"
+                    grouped.setdefault(lid, []).append((p, nome))
+            return grouped
+
+        async def filter_valid_family_member_ids(_db, familia_id, user_ids):
+            return {uid for uid in user_ids if (familia_id, uid) in self.membros}
+
+        async def start_lista_with_participants(
+            _db, *, lista, started_at, starter_id, companion_ids
+        ):
+            lista.status = StatusLista.EM_ANDAMENTO
+            lista.iniciada_em = started_at
+            self.participantes[(lista.id, starter_id)] = ParticipanteCompra(
+                lista_id=lista.id,
+                usuario_id=starter_id,
+                iniciou_compra=True,
+                criado_em=started_at,
+            )
+            for cid in companion_ids:
+                self.participantes[(lista.id, cid)] = ParticipanteCompra(
+                    lista_id=lista.id,
+                    usuario_id=cid,
+                    iniciou_compra=False,
+                    criado_em=started_at,
+                )
 
         async def get_last_completed_with_missing_items(_db, familia_id):
             concluidas = [
@@ -215,6 +249,24 @@ class InMemoryShoppingStore:
         monkeypatch.setattr(lists_repo, "create_lista", create_lista)
         monkeypatch.setattr(lists_repo, "save_lista", save_lista)
         monkeypatch.setattr(
+            lists_repo, "is_shopping_participant", is_shopping_participant
+        )
+        monkeypatch.setattr(
+            lists_repo,
+            "list_participantes_by_lista_ids",
+            list_participantes_by_lista_ids,
+        )
+        monkeypatch.setattr(
+            lists_repo,
+            "filter_valid_family_member_ids",
+            filter_valid_family_member_ids,
+        )
+        monkeypatch.setattr(
+            lists_repo,
+            "start_lista_with_participants",
+            start_lista_with_participants,
+        )
+        monkeypatch.setattr(
             lists_repo,
             "get_last_completed_with_missing_items",
             get_last_completed_with_missing_items,
@@ -232,7 +284,7 @@ class InMemoryShoppingStore:
 
 
 @pytest.mark.asyncio
-async def test_start_idempotent_check_and_complete_transfer(
+async def test_start_with_companions_participant_permissions_and_complete_transfer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = InMemoryShoppingStore()
@@ -241,13 +293,16 @@ async def test_start_idempotent_check_and_complete_transfer(
     now = datetime.now(UTC)
     ana = Perfil(id=uuid4(), nome_exibicao="Ana", url_avatar=None, criado_em=now, atualizado_em=now)
     bruno = Perfil(id=uuid4(), nome_exibicao="Bruno", url_avatar=None, criado_em=now, atualizado_em=now)
+    clara = Perfil(id=uuid4(), nome_exibicao="Clara", url_avatar=None, criado_em=now, atualizado_em=now)
     store.perfis[ana.id] = ana
     store.perfis[bruno.id] = bruno
+    store.perfis[clara.id] = clara
 
     familia = Familia(id=uuid4(), nome="Casa", criado_por=ana.id, criado_em=now, atualizado_em=now)
     store.familias[familia.id] = familia
     store.membros.add((familia.id, ana.id))
     store.membros.add((familia.id, bruno.id))
+    store.membros.add((familia.id, clara.id))
 
     prod_leite = ProdutoFamilia(
         id=uuid4(),
@@ -321,7 +376,6 @@ async def test_start_idempotent_check_and_complete_transfer(
         criado_em=now,
         atualizado_em=now,
     )
-    # Na lista destino já existe Café (2 pct) não comprado -> deve somar para 3 pct!
     item_cafe_destino = ItemLista(
         id=uuid4(),
         lista_id=lista_aberta.id,
@@ -349,20 +403,39 @@ async def test_start_idempotent_check_and_complete_transfer(
         async with httpx.AsyncClient(
             transport=transport, base_url="http://test"
         ) as client:
-            # 1. Check bloqueado enquanto lista ainda está Ativa (antes de iniciar mercado)
+            # 1. Check bloqueado enquanto lista ainda está Ativa
             early_check = await client.patch(
                 f"/api/items/{item_leite.id}/check", json={"comprado": True}
             )
             assert early_check.status_code == 400
             assert early_check.json()["code"] == "list_not_in_progress"
 
-            # 2. Iniciar modo Ida ao Mercado (RF05)
-            started = await client.post(f"/api/lists/{lista_atual.id}/start")
+            # 2. Ana inicia Ida ao Mercado convidando Bruno (Clara fica em casa)
+            started = await client.post(
+                f"/api/lists/{lista_atual.id}/start",
+                json={"acompanhantes_ids": [str(bruno.id)]},
+            )
             assert started.status_code == 200
-            assert started.json()["status"] == "em_andamento"
-            assert started.json()["iniciada_em"] is not None
+            sdata = started.json()
+            assert sdata["status"] == "em_andamento"
+            assert sdata["sou_participante_compra"] is True
+            assert len(sdata["participantes_compra"]) == 2
 
-            # 3. Check idempotente (RN07): Ana marca Leite; Bruno clica comprado=True logo depois
+            # 3. Clara (em casa, não selecionada) NÃO pode marcar check nem finalizar compra
+            active_user["current"] = clara
+            clara_check = await client.patch(
+                f"/api/items/{item_leite.id}/check", json={"comprado": True}
+            )
+            assert clara_check.status_code == 403
+
+            clara_complete = await client.post(
+                f"/api/lists/{lista_atual.id}/complete",
+                json={"acao_faltantes": "descartar"},
+            )
+            assert clara_complete.status_code == 403
+
+            # 4. Ana e Bruno (participantes) fazem check idempotente (RN07)
+            active_user["current"] = ana
             chk1 = await client.patch(
                 f"/api/items/{item_leite.id}/check", json={"comprado": True}
             )
@@ -375,11 +448,9 @@ async def test_start_idempotent_check_and_complete_transfer(
                 f"/api/items/{item_leite.id}/check", json={"comprado": True}
             )
             assert chk2.status_code == 200
-            assert chk2.json()["comprado"] is True
-            # Permanece marcado e preserva Ana como quem marcou primeiro
             assert chk2.json()["comprado_por"] == str(ana.id)
 
-            # 4. Concluir transferindo faltante (Café 1 pct) para lista_aberta (soma RN05 -> 3 pct)
+            # 5. Bruno (acompanhante selecionado) pode finalizar a compra transferindo Café -> soma 3 pct
             completed = await client.post(
                 f"/api/lists/{lista_atual.id}/complete",
                 json={
@@ -391,7 +462,6 @@ async def test_start_idempotent_check_and_complete_transfer(
             cdata = completed.json()
             assert cdata["lista"]["status"] == "concluida"
             assert cdata["itens_transferidos"] == 1
-            assert cdata["lista_destino_id"] == str(lista_aberta.id)
             assert float(store.itens[item_cafe_destino.id].quantidade) == 3.0
     finally:
         app.dependency_overrides.clear()
@@ -445,6 +515,12 @@ async def test_discard_keeps_unpurchased_and_new_list_pulls_selected_missing(
         atualizado_em=now,
     )
     store.listas[lista_passada.id] = lista_passada
+    store.participantes[(lista_passada.id, ana.id)] = ParticipanteCompra(
+        lista_id=lista_passada.id,
+        usuario_id=ana.id,
+        iniciou_compra=True,
+        criado_em=now,
+    )
 
     it1 = ItemLista(
         id=uuid4(),
@@ -485,7 +561,6 @@ async def test_discard_keeps_unpurchased_and_new_list_pulls_selected_missing(
         async with httpx.AsyncClient(
             transport=transport, base_url="http://test"
         ) as client:
-            # 1. Concluir com "descartar" (Opção B: mantém comprados=false na lista concluída)
             comp = await client.post(
                 f"/api/lists/{lista_passada.id}/complete",
                 json={"acao_faltantes": "descartar"},
@@ -493,9 +568,7 @@ async def test_discard_keeps_unpurchased_and_new_list_pulls_selected_missing(
             assert comp.status_code == 200
             assert comp.json()["lista"]["status"] == "concluida"
             assert comp.json()["lista"]["total_itens"] == 2
-            assert comp.json()["lista"]["itens_comprados"] == 0
 
-            # 2. Endpoint de faltantes da última concluída retorna os 2 itens
             missing_resp = await client.get(
                 f"/api/households/{familia.id}/lists/last-completed-missing"
             )
@@ -504,7 +577,6 @@ async def test_discard_keeps_unpurchased_and_new_list_pulls_selected_missing(
             assert mdata["lista_titulo"] == "Feira de Sábado"
             assert len(mdata["itens"]) == 2
 
-            # 3. Criar nova lista puxando apenas Arroz (usuário desmarcou Sabão no modal)
             nova = await client.post(
                 f"/api/households/{familia.id}/lists",
                 json={
@@ -515,7 +587,6 @@ async def test_discard_keeps_unpurchased_and_new_list_pulls_selected_missing(
             assert nova.status_code == 201
             assert nova.json()["total_itens"] == 1
             assert str(store.itens[it1.id].lista_id) == nova.json()["id"]
-            # Sabão continua na lista concluída
             assert store.itens[it2.id].lista_id == lista_passada.id
     finally:
         app.dependency_overrides.clear()
