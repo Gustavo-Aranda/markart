@@ -99,10 +99,8 @@ export function ListsDashboard({ token, familia }: ListsDashboardProps) {
         key={lista.id}
         className={
           isInProgress
-            ? "ring-2 ring-primary/55"
-            : isCompleted
-              ? "bg-card/75"
-              : undefined
+            ? "bg-surface-elevated ring-2 ring-primary/55"
+            : "bg-surface-elevated"
         }
       >
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">

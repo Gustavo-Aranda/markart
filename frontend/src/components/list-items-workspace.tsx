@@ -785,10 +785,10 @@ export function ListItemsWorkspace({
             ) : null}
 
             {purchasedItems.length > 0 && (
-              <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-3.5">
+              <section className="space-y-3 pt-2">
                 <ToggleSquashButton
                   onClick={() => setCartExpanded((prev) => !prev)}
-                  className="w-full justify-between border-transparent bg-background/55 px-3.5 hover:bg-background/80"
+                  className="w-full justify-between border-border/80 bg-surface-elevated px-3.5 hover:bg-surface-elevated/80"
                 >
                   <span className="flex items-center gap-2 font-sans text-xs font-bold uppercase tracking-wider text-foreground tabular-nums">
                     <AnimatedIconSwap

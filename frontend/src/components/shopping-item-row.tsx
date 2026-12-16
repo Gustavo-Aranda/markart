@@ -60,7 +60,7 @@ export function ShoppingItemRow({
       className={cn(
         "flex min-h-14 items-center justify-between gap-2.5 rounded-2xl border px-3 py-2 transition-colors",
         item.comprado
-          ? "border-border/70 bg-card/70"
+          ? "border-border/70 bg-surface-elevated/65"
           : "border-border/80 bg-surface-elevated",
         canTapRowToCheck &&
           "cursor-pointer select-none active:bg-card/85",
