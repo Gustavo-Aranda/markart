@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, declared_attr
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
@@ -26,6 +26,11 @@ class Base(DeclarativeBase):
     """Classe base declarativa para todos os modelos SQLAlchemy do domínio."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict[str, bool]:
+        # Retorna valores server_default via RETURNING na mesma query (evita MissingGreenlet em async)
+        return {"eager_defaults": True}
 
 
 def build_async_engine(database_url: str) -> AsyncEngine:
